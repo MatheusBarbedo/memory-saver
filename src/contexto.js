@@ -76,9 +76,16 @@ export function contextoDaSessao(entrada) {
   return ler(indicado) ?? ler(acharRolloutCodex(entrada.session_id));
 }
 
+const limiteDoAmbiente = (nome, padrao) => {
+  const valor = Number(process.env[nome]);
+  return Number.isFinite(valor) && valor > 0 ? valor : padrao;
+};
+
 export function avisoDeContexto(entrada) {
+  const aviso = limiteDoAmbiente("MEMORY_SAVER_CONTEXTO_AVISO", LIMITE_AVISO);
+  const insiste = limiteDoAmbiente("MEMORY_SAVER_CONTEXTO_INSISTE", LIMITE_INSISTE);
   const tokens = contextoDaSessao(entrada);
-  if (tokens === null || tokens < LIMITE_AVISO) return null;
+  if (tokens === null || tokens < aviso) return null;
   const base = `memory-saver: Contexto em ~${Math.round(tokens / 1000)}k. Na próxima pausa natural, feche o passo, atualize o HANDOFF e o estado e proponha a troca com o bloco de retomada; se o dono já decidiu manter, só registre.`;
-  return tokens >= LIMITE_INSISTE ? `${base} Passou de ${LIMITE_INSISTE / 1000}k: termine só o passo em andamento.` : base;
+  return tokens >= insiste ? `${base} Passou de ${insiste / 1000}k: termine só o passo em andamento.` : base;
 }

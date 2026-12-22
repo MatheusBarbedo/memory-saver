@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { userPromptSubmit } from "../src/hooks.js";
 import { planejarInit } from "../src/instalador.js";
-import { contextoDoArquivo } from "../src/contexto.js";
+import { avisoDeContexto, contextoDoArquivo } from "../src/contexto.js";
 import { TETO_HOOK } from "../src/estados.js";
 import { criarAmbiente, escrever, registro } from "./auxiliar.js";
 
@@ -84,4 +84,24 @@ test("fora de workspace com memória o aviso não sai", () => {
   const fora = path.join(ambiente.tmp, "fora");
   fs.mkdirSync(fora, { recursive: true });
   assert.equal(userPromptSubmit({ cwd: fora, prompt: "seguir", session_id: SESSAO, transcript_path: arquivo }), null);
+});
+
+test("o ambiente muda os limites do aviso, e valor inválido volta ao padrão", () => {
+  const arquivo = path.join(ambiente.workspace, "limites.jsonl");
+  transcriptClaude(arquivo, 450_000);
+  const entrada = { transcript_path: arquivo };
+  try {
+    assert.match(avisoDeContexto(entrada), /~450k/);
+    process.env.MEMORY_SAVER_CONTEXTO_AVISO = "500000";
+    process.env.MEMORY_SAVER_CONTEXTO_INSISTE = "600000";
+    assert.equal(avisoDeContexto(entrada), null);
+    transcriptClaude(arquivo, 650_000);
+    assert.match(avisoDeContexto(entrada), /Passou de 600k/);
+    process.env.MEMORY_SAVER_CONTEXTO_AVISO = "abc";
+    transcriptClaude(arquivo, 450_000);
+    assert.match(avisoDeContexto(entrada), /~450k/);
+  } finally {
+    delete process.env.MEMORY_SAVER_CONTEXTO_AVISO;
+    delete process.env.MEMORY_SAVER_CONTEXTO_INSISTE;
+  }
 });
