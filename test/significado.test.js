@@ -66,7 +66,7 @@ test("na mesma sessão o texto não se repete, só o nome; em outra sessão ou s
 test("aviso do sistema não recebe memória nem acorda o modelo; mensagem curta demais também não", () => {
   indexarVetores(memoria());
   process.env.VETORIZADOR_FALSO_REGISTRO = path.join(ambiente.tmp, "chamadas.txt");
-  for (const prompt of ["[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event about publicar e deploy.\n<task-notification>publicar</task-notification>", "<aviso-da-conversa>\nHora do update do trabalho w3: publicar o andamento.\n</aviso-da-conversa>", "[Nota da Conversa] O dono parou o seu turno anterior ao publicar.", doDono("ok")]) {
+  for (const prompt of ["[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event about publicar e deploy.\n<task-notification>publicar</task-notification>", "<aviso-da-conversa>\nHora do update do trabalho w3: publicar o andamento.\n</aviso-da-conversa>", "[Nota da Conversa] O dono parou o seu turno anterior ao publicar.", doDono("ok"), doDono("1. sim\n2. sim\n3. sim")]) {
     assert.equal(pedir(prompt, `s-${prompt.length}`), "", prompt);
   }
   assert.equal(fs.existsSync(process.env.VETORIZADOR_FALSO_REGISTRO), false);
@@ -127,7 +127,8 @@ test("lerPedido separa a fala do dono do que é da Conversa, do Codex e do siste
   assert.deepEqual([trabalho.fala, trabalho.origem], ["Memória que lembra\nfaz do melhor jeito", "dono"]);
   const combinado = lerPedido("<aviso-da-conversa>\nTrabalho em segundo plano w5 «Resumo», combinado para depois de w1 «Logs», que terminou.\n\nPedido:\nEscreva o resumo.\n\nRelatório de w1:\nfeito\n</aviso-da-conversa>");
   assert.deepEqual([combinado.fala, combinado.origem], ["Resumo\nEscreva o resumo.", "agente"]);
-  assert.equal(lerPedido("O Claude te fez uma pergunta numa consulta.\n\nPergunta do Claude:\nqual a escala?\n\nÚltimas mensagens da conversa principal, para contexto:\nx").fala, "qual a escala?");
+  const consulta = lerPedido(`Instruções do Codex.\n\n--- mensagens novas ---\n\nO Claude te fez uma pergunta numa consulta entre vocês dois, fora da conversa principal.\n\nPergunta do Claude:\nqual a escala?\n\nÚltimas mensagens da conversa principal, para contexto (já foram lidas; não responda a elas):\n${doDono("1. sim")}`);
+  assert.deepEqual([consulta.fala, consulta.origem, consulta.antes], ["qual a escala?", "agente", "1. sim"]);
   assert.deepEqual([lerPedido("<task-notification>\nfim\n</task-notification>").origem, lerPedido("<aviso-da-conversa>\nO turno anterior do trabalho em segundo plano w3 «Memória» terminou com erro.\n</aviso-da-conversa>").fala], ["sistema", "Memória"]);
 });
 

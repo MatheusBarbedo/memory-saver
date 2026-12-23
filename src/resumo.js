@@ -82,7 +82,7 @@ export function montarResumo(entradas, { pasta, contexto = null, dataHoje, orcam
     `Contextos: ${contextos.map(limpar).join(", ") || "nenhum"}${contexto ? `. Contexto do repositório aberto: ${contexto}` : ""}.`,
   ];
   if (vencidas.length) cabecalho.push(`Pendências vencidas: ${vencidas.slice(0, 5).map(item => `${pasta}/${item.caminho} (${limpar(item.description).slice(0, 120)})`).join("; ")}${vencidas.length > 5 ? `; e mais ${vencidas.length - 5} no índice` : ""}`);
-  if (problemas) cabecalho.push(`${problemas} registro(s) com frontmatter inválido; rode lint.`);
+  if (problemas) cabecalho.push(`${problemas} registro(s) com frontmatter inválido, que por isso não chegam a ninguém (conserte agora; se o arquivo se perdeu, o git tem a versão boa): ${entradas.filter(entrada => entrada.erros.length).slice(0, 3).map(entrada => `${pasta}/${limpar(entrada.id)}`).join(", ")}.`);
 
   const fixas = new Set(fixadas(ativas, dataHoje));
   const itens = ativas.filter(entrada => !(semGerais && prioridadeGlobal(entrada) && !fixas.has(entrada))).map(entrada => ({ ...entrada, pinned: fixas.has(entrada), doContexto: contexto !== null && entrada.contexto === contexto })).sort(ordemDeLeitura);

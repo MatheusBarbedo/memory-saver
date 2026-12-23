@@ -3,7 +3,7 @@ import path from "node:path";
 import { hoje, normalizarCaminho, registrarEntrega, registrarInjecao } from "./estado.js";
 import { acharMemoriaConfiavel, contextoAberto, lerEntradas, PASTA, PASTAS } from "./memoria.js";
 import { atualizarIndice } from "./indice.js";
-import { casar } from "./casamento.js";
+import { casar, termos } from "./casamento.js";
 import { blocoDasRegrasGerais, blocoDasRegrasDoProjeto, cercar, limpar, montarResumo, orcamentoDoResumo } from "./resumo.js";
 import { detectarSensivel } from "./sensivel.js";
 import { graphifyLigado, refazerMapaEmSegundoPlano } from "./mapa.js";
@@ -102,7 +102,7 @@ export function userPromptSubmit(entrada) {
   const conversa = ligado ? lerConversa(entrada.transcript_path, pedido.fala) : { recente: "", tudo: "" };
   const projetos = lerProjetos({ entradas, estados, pedido, conversa, aberto: contextoAberto(cwd) });
   const achados = !ligado ? porPalavra({ memoriaDir, entradas, pedido, cwd, pasta })
-    : pedido.fala.length < MENOR_FALA ? "" : porSignificado({ entrada, memoriaDir, entradas, pedido, conversa, projetos, pasta });
+    : pedido.fala.length < MENOR_FALA || !termos(pedido.fala).length ? "" : porSignificado({ entrada, memoriaDir, entradas, pedido, conversa, projetos, pasta });
 
   for (const estado of estados.filter(item => citaEstado(pedido.fala, item) || (ligado && item.contexto === projetos.principal))) {
     const reservado = achados ? achados.length + 2 : 0;
