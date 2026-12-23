@@ -37,10 +37,41 @@ function renderizar(itens, niveis, pasta) {
   return [...grupos.entries()].flatMap(([contexto, linhas]) => [`### ${limpar(contexto)}`, ...linhas]);
 }
 
+const LIMITE_DAS_GERAIS = 3800;
+const LIMITE_DAS_DO_PROJETO = 2300;
+const doMaisNovo = (a, b) => String(b.modified ?? "").localeCompare(String(a.modified ?? "")) || a.id.localeCompare(b.id);
+
+function encher(itens, separador, limite) {
+  const cabem = [];
+  let tamanho = 0;
+  for (const item of itens) {
+    if (tamanho + item.length + separador.length > limite) break;
+    cabem.push(item);
+    tamanho += item.length + separador.length;
+  }
+  return `${cabem.join(separador)}${cabem.length < itens.length ? `${separador}e mais ${itens.length - cabem.length}` : ""}`;
+}
+
+export function blocoDasRegrasGerais(entradas, { pasta, dataHoje }) {
+  const gerais = entradas.filter(entrada => prioridadeGlobal(entrada) && ativa(entrada, dataHoje)).sort(doMaisNovo);
+  if (!gerais.length) return "";
+  return `Regras que o dono já deu e valem em qualquer trabalho, da mais nova para a mais velha (o texto de cada uma está na seção de mesmo nome em ${pasta}/${gerais[0].caminho}; siga sem ele precisar repetir, e o pedido de agora vence): ${encher(gerais.map(entrada => limpar(entrada.secao)), "; ", LIMITE_DAS_GERAIS)}.`;
+}
+
+export function blocoDasRegrasDoProjeto(entradas, { pasta, contexto, dataHoje }) {
+  const regras = entradas.filter(entrada => entrada.contexto === contexto && ["feedback", "decision", "user"].includes(entrada.tipo) && ativa(entrada, dataHoje)).sort(doMaisNovo);
+  if (!regras.length) return null;
+  const nomes = regras.map(entrada => limpar(entrada.name));
+  return {
+    versao: `regras:${contexto}@${nomes.length}:${regras[0].modified}`,
+    texto: `Regras e decisões do dono no ${limpar(contexto)}, da mais nova para a mais velha (abra em ${pasta}/feedback/${contexto}/ ou ${pasta}/decisoes/${contexto}/ a que servir para o que vai fazer): ${encher(nomes, ", ", LIMITE_DAS_DO_PROJETO)}.`,
+  };
+}
+
 const prioridadeGlobal = entrada => entrada.geral && ["user", "feedback"].includes(entrada.tipo);
 const ordemDeLeitura = (a, b) => Number(b.pinned) - Number(a.pinned) || Number(prioridadeGlobal(b)) - Number(prioridadeGlobal(a)) || Number(b.doContexto) - Number(a.doContexto) || autoridade(b) - autoridade(a) || String(b.modified ?? "").localeCompare(String(a.modified ?? "")) || a.id.localeCompare(b.id);
 
-export function montarResumo(entradas, { pasta, contexto = null, dataHoje, orcamento = orcamentoDoResumo() }) {
+export function montarResumo(entradas, { pasta, contexto = null, dataHoje, orcamento = orcamentoDoResumo(), semGerais = false }) {
   const validas = entradas.filter(entrada => entrada.erros.length === 0);
   const ativas = validas.filter(entrada => ativa(entrada, dataHoje));
   const contextos = [...new Set(ativas.map(entrada => entrada.contexto).filter(Boolean))].sort();
@@ -54,7 +85,7 @@ export function montarResumo(entradas, { pasta, contexto = null, dataHoje, orcam
   if (problemas) cabecalho.push(`${problemas} registro(s) com frontmatter inválido; rode lint.`);
 
   const fixas = new Set(fixadas(ativas, dataHoje));
-  const itens = ativas.map(entrada => ({ ...entrada, pinned: fixas.has(entrada), doContexto: contexto !== null && entrada.contexto === contexto })).sort(ordemDeLeitura);
+  const itens = ativas.filter(entrada => !(semGerais && prioridadeGlobal(entrada) && !fixas.has(entrada))).map(entrada => ({ ...entrada, pinned: fixas.has(entrada), doContexto: contexto !== null && entrada.contexto === contexto })).sort(ordemDeLeitura);
   const niveis = itens.map(() => null);
   const montar = () => [...cabecalho, ...(itens.length ? [cercar(renderizar(itens, niveis, pasta))] : [])].join("\n");
 

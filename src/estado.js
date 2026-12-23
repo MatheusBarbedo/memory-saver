@@ -39,14 +39,25 @@ export const normalizarCaminho = caminho => {
   return process.platform === "win32" ? resolvido.toLowerCase() : resolvido;
 };
 
-const chaveDe = memoriaDir => crypto.createHash("sha1").update(normalizarCaminho(memoriaDir)).digest("hex").slice(0, 16);
+export const chaveDaMemoria = memoriaDir => crypto.createHash("sha1").update(normalizarCaminho(memoriaDir)).digest("hex").slice(0, 16);
 
-export const arquivoStats = memoriaDir => path.join(pastaEstado(), "stats", `${chaveDe(memoriaDir)}.json`);
+export const arquivoStats = memoriaDir => path.join(pastaEstado(), "stats", `${chaveDaMemoria(memoriaDir)}.json`);
 export const arquivoWorkspaces = () => path.join(pastaEstado(), "workspaces.json");
 
 export function hoje(data = new Date()) {
   const doisDigitos = numero => String(numero).padStart(2, "0");
   return `${data.getFullYear()}-${doisDigitos(data.getMonth() + 1)}-${doisDigitos(data.getDate())}`;
+}
+
+const LIMITE_DAS_ENTREGAS = 2 * 1024 * 1024;
+
+export function registrarEntrega(dados) {
+  const arquivo = path.join(pastaEstado(), "entregas.jsonl");
+  try {
+    fs.mkdirSync(path.dirname(arquivo), { recursive: true });
+    if (fs.existsSync(arquivo) && fs.statSync(arquivo).size > LIMITE_DAS_ENTREGAS) fs.renameSync(arquivo, `${arquivo}.antigo`);
+    fs.appendFileSync(arquivo, `${JSON.stringify({ em: new Date().toISOString(), ...dados })}\n`);
+  } catch {}
 }
 
 export function registrarInjecao(memoriaDir, caminhos) {

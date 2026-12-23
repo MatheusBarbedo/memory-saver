@@ -17,6 +17,7 @@ export function criarAmbiente() {
   process.env.MEMORY_SAVER_HOME = path.join(tmp, "estado");
   process.env.MEMORY_SAVER_TETO = tmp;
   process.env.MEMORY_SAVER_GRAPHIFY = path.join(tmp, "sem-graphify");
+  process.env.MEMORY_SAVER_SIGNIFICADO = "0";
   fs.mkdirSync(ambiente.workspace, { recursive: true });
   escrever(path.join(process.env.MEMORY_SAVER_HOME, "workspaces.json"), JSON.stringify({ [normalizarCaminho(ambiente.workspace)]: { criados: [] } }));
   return ambiente;

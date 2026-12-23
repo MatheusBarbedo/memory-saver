@@ -8,8 +8,13 @@ import { atualizarIndice } from "./src/indice.js";
 import { lint, stats, status } from "./src/relatorios.js";
 import { agruparMapa, ARQUIVO_MAPA, gerarMapa } from "./src/mapa.js";
 import { aplicarMigracao, gerarPlanoMd, planejarMigracao, resumoDoPlano } from "./src/migrar.js";
-import { gravarTexto } from "./src/estado.js";
+import { gravarTexto, hoje } from "./src/estado.js";
+import { lerEntradas } from "./src/memoria.js";
+import { buscar } from "./src/busca.js";
+import { faltaParaOSignificado, indexarVetores, lerVetores, MODELO, pastaDoModelo, semVetor, vetorDaFala } from "./src/significado.js";
+import { instalarSignificado } from "./src/instala-significado.js";
 
+const LIMITE_DA_BUSCA = 10;
 const AJUDA = `Uso: node memory.js <comando>
 
   install                         registra os hooks e instala as skills (uma vez por máquina)
@@ -26,6 +31,10 @@ const AJUDA = `Uso: node memory.js <comando>
   migrar [workspace]              gera o plano para a estrutura tipo/contexto (não altera a memória)
        --saida <arquivo>          onde gravar o plano (padrão: plano-migracao.md na pasta atual)
        --aplicar                  executa a migração (peça antes de usar)
+  buscar <texto>                  procura na memória da pasta atual por palavra e significado
+  significado [workspace]         situação da busca por significado (somente leitura)
+  significado instalar            baixa o modelo local (cerca de 230 MB, gratuito) e liga a busca
+  significado indexar [workspace] calcula os vetores que faltam
   stats [workspace]               o que foi injetado e o que nunca casou
   hook <evento>                   entrada dos hooks do Claude Code e do Codex`;
 
@@ -41,7 +50,7 @@ function lerArgs(argv) {
     else if (argv[i] === "--saida") opcoes.saida = argv[++i];
     else posicionais.push(argv[i]);
   }
-  return { comando: posicionais[0], alvo: posicionais[1], opcoes };
+  return { comando: posicionais[0], alvo: posicionais[1], resto: posicionais.slice(1), opcoes };
 }
 
 async function confirmar(opcoes) {
@@ -69,7 +78,7 @@ const imprimirLista = (titulo, itens) => {
 };
 
 async function main(argv) {
-  const { comando, alvo, opcoes } = lerArgs(argv);
+  const { comando, alvo, resto, opcoes } = lerArgs(argv);
 
   if (comando === "hook") return rodarHook(alvo);
 
@@ -166,6 +175,43 @@ async function main(argv) {
     gravarTexto(arquivo, gerarPlanoMd(plano, memoriaDir));
     console.log(`Plano gravado em ${arquivo}. Nada foi alterado na memória.`);
     console.log(`Convertidos: ${resumo.convertidos}  ignorados: ${resumo.ignorados}  duvidosos: ${resumo.duvidosos}`);
+    return;
+  }
+
+  if (comando === "buscar") {
+    const fala = resto.join(" ").trim();
+    if (!fala) throw new Error('diga o que procurar: node memory.js buscar "publicar o site"');
+    const memoriaDir = memoriaOuErro();
+    const ligado = faltaParaOSignificado().length === 0;
+    if (ligado) indexarVetores(memoriaDir);
+    const vetores = ligado ? lerVetores(memoriaDir) : null;
+    const achados = buscar({ fala, entradas: lerEntradas(memoriaDir), vetor: ligado ? vetorDaFala(fala) : null, vetores, dataHoje: hoje() }).slice(0, LIMITE_DA_BUSCA);
+    console.log(ligado ? "Por palavra e significado:" : "Só por palavra (a busca por significado não está instalada):");
+    for (const { entrada, nota } of achados) console.log(`  ${nota.toFixed(1)}  ${entrada.id}\n       ${(entrada.geral ? entrada.secao : entrada.description).slice(0, 200)}`);
+    return;
+  }
+
+  if (comando === "significado") {
+    if (alvo === "instalar") {
+      await instalarSignificado(texto => console.log(texto));
+      console.log("Pronto. Os vetores são calculados em segundo plano na próxima mensagem ou com: node memory.js significado indexar");
+      return;
+    }
+    if (alvo === "indexar") {
+      const memoriaDir = memoriaOuErro(resto[1]);
+      const { falta, ocupado, erro, novos, total } = indexarVetores(memoriaDir);
+      if (falta?.length) throw new Error(`a busca por significado não está instalada (${falta.join(", ")}). Rode: node memory.js significado instalar`);
+      if (erro) throw new Error(erro);
+      console.log(ocupado ? "Já há um cálculo em andamento." : `${novos} vetor(es) novo(s), ${total} no total.`);
+      return;
+    }
+    const falta = faltaParaOSignificado();
+    console.log(`Busca por significado: ${falta.length ? `desligada (falta ${falta.join(", ")})` : `ligada, modelo ${MODELO.nome} em ${pastaDoModelo()}`}`);
+    const memoriaDir = acharMemoria(alvo ?? process.cwd());
+    if (memoriaDir) {
+      const vetores = lerVetores(memoriaDir);
+      console.log(`Vetores: ${vetores.tamanho} guardados, ${semVetor(lerEntradas(memoriaDir), vetores).length} por calcular.`);
+    }
     return;
   }
 

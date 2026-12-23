@@ -98,6 +98,7 @@ function registro(memoriaDir, arquivo, pasta, contexto, solto) {
   };
 }
 
+const SECAO_SUBSTITUIDA = /^Substituída por:\s*["“]?(.+?)["”]?\.?\s*(?:\r?\n|$)/i;
 const CABECALHO_SECAO = /^## (.+?)(?: \((\d{4}-\d{2}-\d{2})\))?\s*$/;
 
 export function secoesDoReadme(memoriaDir, pasta, texto) {
@@ -112,7 +113,9 @@ export function secoesDoReadme(memoriaDir, pasta, texto) {
   const usados = new Map();
   return partes.map(({ cabecalho, linhas }, posicao) => {
     const [, titulo, data] = cabecalho.match(CABECALHO_SECAO) ?? [];
-    const corpo = linhas.join("\n").trim();
+    const inteiro = linhas.join("\n").trim();
+    const [marca, substituta] = inteiro.match(SECAO_SUBSTITUIDA) ?? ["", null];
+    const corpo = inteiro.slice(marca.length).trim();
     const nome = slug(titulo ?? "") || `secao-${posicao + 1}`;
     const repeticoes = (usados.get(nome) ?? 0) + 1;
     usados.set(nome, repeticoes);
@@ -130,7 +133,7 @@ export function secoesDoReadme(memoriaDir, pasta, texto) {
       modified: data ?? null,
       pinned: false,
       expires: null,
-      superseded_by: null,
+      superseded_by: substituta ? slug(substituta) : null,
       review: null,
       erros: titulo ? [] : [`cabeçalho de seção vazio ou inválido: "${cabecalho.trim()}"`],
       corpo,

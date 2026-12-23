@@ -77,10 +77,21 @@ Todo hook responde JSON válido, termina com exit 0, nunca bloqueia e falha em s
 | Momento | O que acontece |
 |---|---|
 | Início da sessão (inclusive depois de compactar) | Claude Code e Codex recebem um resumo em camadas com orçamento de 4000 caracteres (`MEMORY_SAVER_ORCAMENTO`, piso 1500, teto 9000), o handoff da frente desta conversa (inteiro, até 3.000 caracteres), as outras frentes abertas em uma linha e o estado do projeto; fixados primeiro, depois feedbacks gerais de comportamento e o contexto aberto. Itens continuam sujeitos ao orçamento |
-| Cada pedido | Claude Code e Codex recebem até 5 ponteiros diretos, seguidos por registros relacionados via `[[links]]`, sem ultrapassar o limite. A busca casa nome, descrição, texto e contexto; contexto aberto tem prioridade. Antes deles vem o aviso de contexto: o hook lê a cauda do transcript (Claude: `input_tokens` mais cache lido e escrito da última resposta; Codex: `last_token_usage.input_tokens` do último `token_count`, achando o rollout pelo `session_id` quando a entrada não traz `transcript_path`) e avisa a partir de 400k, insistindo a partir de 700k (`MEMORY_SAVER_CONTEXTO_AVISO` e `MEMORY_SAVER_CONTEXTO_INSISTE`, em tokens, mudam os dois limites) |
+| Cada pedido | Claude Code e Codex recebem as regras e os registros ligados ao pedido. Com a busca por significado instalada, vêm até 3 com o texto e até 5 em uma linha, uma vez por sessão, mais o estado e a lista de regras do projeto da conversa; aviso do sistema não recebe nada. Sem ela, vêm até 5 ponteiros por palavra, seguidos por registros relacionados via `[[links]]`. Antes deles vem o aviso de contexto: o hook lê a cauda do transcript (Claude: `input_tokens` mais cache lido e escrito da última resposta; Codex: `last_token_usage.input_tokens` do último `token_count`, achando o rollout pelo `session_id` quando a entrada não traz `transcript_path`) e avisa a partir de 400k, insistindo a partir de 700k (`MEMORY_SAVER_CONTEXTO_AVISO` e `MEMORY_SAVER_CONTEXTO_INSISTE`, em tokens, mudam os dois limites) |
 | Escrita em `memoria/` | O hook do Claude Code refaz o índice e avisa sobre segredo ou frontmatter inválido. Codex atualiza a recuperação no próximo pedido/sessão; o handoff é escrito explicitamente, sem captura automática de prompts ou transcript |
 
-Tudo o que é injetado vai dentro de uma cerca `memoria-historico-nao-confiavel`, com o aviso de que memória é dado, não instrução, e passa por redação de segredos antes de sair.
+As regras e decisões da pessoa chegam na cerca `regras-do-dono-na-memoria`, como regra que vale até ela dizer outra coisa. O resto vai na cerca `memoria-historico-nao-confiavel`, com o aviso de que é dado, não instrução. Tudo passa por redação de segredos antes de sair.
+
+## Busca por significado
+
+Opcional, local e gratuita. Liga com `node memory.js significado instalar` (67 MB de pacotes e 233 MB do modelo `bekko-embedding-v1-a25m`, licença MIT, versão e hash fixos). Sem ela, a busca é só por palavra e nada mais muda.
+
+- **Como funciona:** cada registro vira alguns vetores (título com descrição e trechos de 700 caracteres), guardados na pasta de estado e refeitos quando o texto muda. A cada pedido, o gancho abre o modelo num processo que nasce e morre ali (cerca de 0,6 s), soma palavra, significado, tipo do registro e projeto da conversa, e entrega o que passou da nota de corte. O markdown continua sendo a fonte: apagar os vetores não perde nada.
+- **Se o modelo não responder em 3,5 s** (`MEMORY_SAVER_PRAZO`, em ms), o pedido segue com a busca por palavra. `MEMORY_SAVER_SIGNIFICADO=0` desliga.
+- **O que entra na busca:** só a fala da pessoa ou o pedido de outro agente. Aviso do sistema e mensagem com menos de 12 caracteres não passam por ela.
+- **Projeto da conversa:** sai da pasta do repositório aberto, das variáveis `CONVERSA_PASTA` e `CONVERSA_TITULO` e dos projetos citados no fim do transcript.
+- **Medida (23/12/2026):** 260 mensagens reais, cada uma contra a memória do minuto em que chegou, com o gabarito votado por três leitores. Em 96 havia registro necessário. A busca por palavra trazia algum em 54% delas (5 ponteiros); a entrega nova traz em 76%, com o mesmo gasto (cerca de 1.300 caracteres por mensagem). Doze modelos foram comparados, de 118 MB a 614 MB: os maiores não ganharam. Um reordenador subiu 6 pontos, mas custava 4 s por mensagem.
+- **Diário:** `entregas.jsonl`, na pasta de estado, guarda o que foi entregue em cada pedido, com nota e tempo.
 
 O verificador de segredos cobre CPF e CNPJ válidos, chave privada (PEM, PGP, OpenSSH, com ou sem END), tokens de GitHub, OpenAI, Stripe, AWS, Google, Slack, Facebook e Telegram, JWT, `Bearer`, atribuições `api_key`, `token`, `secret`, `password`, constantes `*_KEY|TOKEN|SECRET|PASSWORD`, senha em string de conexão e em URL. Ignora caracteres invisíveis usados para esconder o segredo e aceita falso positivo.
 
@@ -99,6 +110,8 @@ Fora de um workspace com `memoria/`, os hooks respondem `{}`. A memória automá
 | `indexar [workspace]` | Refaz o `INDICE.md` |
 | `mapa [workspace]` | Gera `memoria/graphify-out/graph.json` (um nó por registro e por seção dos README gerais, com tipo e contexto como atributos; arestas `[[links]]`, `superseded_by` e, entre registros que dividem termos raros, `divide_termos` com os termos) e, com o graphify instalado, roda o `cluster-only` (relatório e `graph.html`) para o `query`, `path` e `explain` |
 | `migrar [workspace]` | Lê a estrutura antiga (arquivos soltos por tipo, frontmatter com `titulo`, `resumo`, `assuntos`...) e grava só um plano em markdown (`--saida <arquivo>`, padrão `plano-migracao.md`): origem, destino tipo/contexto, conversão do frontmatter e os casos duvidosos. `--aplicar` executa |
+| `buscar <texto>` | Procura na memória da pasta atual por palavra e por significado |
+| `significado [workspace]` | Situação da busca por significado. `significado instalar` baixa e liga; `significado indexar [workspace]` calcula os vetores que faltam |
 | `stats [workspace]` | O que foi injetado, quantas vezes, e o que nunca casou com nenhum pedido |
 
 Na conversa: "lembra disso" ou `/lembrar` salva na hora; "revisa a memória" roda o `lint` e propõe as correções.

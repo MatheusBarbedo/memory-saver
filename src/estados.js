@@ -75,8 +75,8 @@ export function recorteDoEstado(corpo, limite, pedido = "", aviso = "") {
 export const caminhosMortos = corpo =>
   [...new Set([...corpo.matchAll(/`([A-Za-z]:[\\/][^`*?<>|{}]+)`/g)].map(achado => achado[1].trim()))].filter(caminho => !fs.existsSync(caminho));
 
-export function blocoDoEstado(estado, pasta, pedido = "") {
-  const recorte = recorteDoEstado(limpar(estado.corpo), LIMITE_ESTADO, pedido, `estado cortado, leia ${pasta}/${estado.caminho}`);
+export function blocoDoEstado(estado, pasta, pedido = "", limite = LIMITE_ESTADO) {
+  const recorte = recorteDoEstado(limpar(estado.corpo), limite, pedido, `estado cortado, leia ${pasta}/${estado.caminho}`);
   const mortos = caminhosMortos(recorte);
   const atencao = mortos.length ? `\nAtenção: caminhos citados no estado que não existem mais (confira e corrija a linha): ${mortos.map(limpar).join("; ")}` : "";
   return `Estado do projeto ${limpar(estado.contexto)} (${pasta}/${estado.caminho}): o que já existe e funciona. Antes de planejar, diga o que vai reaproveitar daqui e faça só o que falta; se o pedido do dono mostrar que uma linha está velha ou faltando, corrija a linha no arquivo.${atencao}\n` +
@@ -94,13 +94,16 @@ export function esquecerSessao(sessao) {
   gravarJson(arquivo, sessoes);
 }
 
-export function marcarInjetado(sessao, versao) {
+export const jaInjetado = (sessao, versao) => Boolean(sessao) && (lerJson(arquivoSessoes(), {})[sessao] ?? []).includes(versao);
+
+export function marcarInjetado(sessao, ...versoes) {
   if (!sessao) return true;
   const arquivo = arquivoSessoes();
   const sessoes = lerJson(arquivo, {});
   const ja = sessoes[sessao] ?? [];
-  if (ja.includes(versao)) return false;
-  sessoes[sessao] = [...ja, versao];
+  const novas = versoes.filter(versao => !ja.includes(versao));
+  if (!novas.length) return false;
+  sessoes[sessao] = [...ja, ...novas];
   const chaves = Object.keys(sessoes);
   for (const chave of chaves.slice(0, Math.max(0, chaves.length - MAXIMO_SESSOES))) delete sessoes[chave];
   gravarJson(arquivo, sessoes);
