@@ -38,7 +38,7 @@ test("Claude: 350k não avisa, 420k avisa e 720k insiste, pela última resposta 
   transcriptClaude(arquivo, 350_000);
   assert.equal(pedir(), "");
   transcriptClaude(arquivo, 420_000);
-  assert.match(pedir(), /^memory-saver: Contexto em ~420k\. Na próxima pausa natural, feche o passo, atualize o HANDOFF e o estado e proponha a troca com o bloco de retomada; se o dono já decidiu manter, só registre\.$/);
+  assert.match(pedir(), /^memory-saver: Contexto em ~420k\. Na próxima pausa natural, feche o passo, atualize a frente em memoria\/handoff e o estado e proponha a troca com o bloco de retomada; se o dono já decidiu manter, só registre\.$/);
   transcriptClaude(arquivo, 720_000);
   assert.match(pedir(), /Contexto em ~720k\..*termine só o passo em andamento\.$/);
 });

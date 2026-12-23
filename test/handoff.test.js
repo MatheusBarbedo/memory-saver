@@ -47,6 +47,25 @@ test("com várias frentes, cada conversa recebe a dela inteira e as outras em um
   assert.match(minha, /Outras frentes abertas[\s\S]*Acervo \(handoff\/acervo\.md\)/);
 });
 
+test("trabalho em segundo plano numa sessão nova recebe a frente dele; sem par exato, a única da conversa; em dúvida, a lista", () => {
+  frente("jogo", { titulo: "Jogo", corpo: "Detalhe só do jogo." });
+  frente("memoria", { titulo: "Memória", corpo: "Detalhe só da memória." });
+  frente("alheia", { titulo: "Alheia", corpo: "Detalhe alheio." });
+  process.env.CONVERSA_ID = "c1/w3";
+  gravou("handoff/memoria.md");
+  process.env.CONVERSA_ID = "c1/w5";
+  assert.match(inicio({ session_id: "n1" }), /Handoff da frente "Memória"/, "a frente escrita antes de o turno virar segundo plano");
+  process.env.CONVERSA_ID = "c1";
+  gravou("handoff/jogo.md");
+  assert.match(inicio({ session_id: "n2" }), /Handoff da frente "Jogo"/);
+  process.env.CONVERSA_ID = "c1/w3";
+  assert.match(inicio({ session_id: "n3" }), /Handoff da frente "Memória"/);
+  process.env.CONVERSA_ID = "c1/w9";
+  const duvida = inicio({ session_id: "n4" });
+  assert.doesNotMatch(duvida, /Handoff da frente/);
+  assert.match(duvida, /- (Jogo|Memória) [\s\S]*- (Jogo|Memória) [\s\S]*- Alheia /, "as da conversa vêm antes das outras");
+});
+
 test("quem escreve em HANDOFF.md por hábito não perde nada: o texto vira frente e o arquivo volta a ser a lista", () => {
   assert.match(geral(), /Nenhuma frente aberta/);
   inicio();

@@ -86,6 +86,6 @@ export function avisoDeContexto(entrada) {
   const insiste = limiteDoAmbiente("MEMORY_SAVER_CONTEXTO_INSISTE", LIMITE_INSISTE);
   const tokens = contextoDaSessao(entrada);
   if (tokens === null || tokens < aviso) return null;
-  const base = `memory-saver: Contexto em ~${Math.round(tokens / 1000)}k. Na próxima pausa natural, feche o passo, atualize o HANDOFF e o estado e proponha a troca com o bloco de retomada; se o dono já decidiu manter, só registre.`;
+  const base = `memory-saver: Contexto em ~${Math.round(tokens / 1000)}k. Na próxima pausa natural, feche o passo, atualize a frente em memoria/handoff e o estado e proponha a troca com o bloco de retomada; se o dono já decidiu manter, só registre.`;
   return tokens >= insiste ? `${base} Passou de ${insiste / 1000}k: termine só o passo em andamento.` : base;
 }

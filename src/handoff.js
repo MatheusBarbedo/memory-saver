@@ -11,6 +11,7 @@ const INICIO = "<!-- frentes: gerado pelo memory-saver, não escreva aqui -->";
 const FIM = "<!-- fim das frentes -->";
 const MAXIMO_LISTADAS = 8;
 const DIAS_PARADA = 7;
+const LIMITE_PASSO = 180;
 const MODELO_ANTIGO = /^(# Handoff entre agentes|# Frentes abertas|Preencha ao trocar entre Claude e Codex\..*|## (Objetivo|Estado atual|Decisões e arquivos importantes|Tentativas que falharam|Próximo passo))\s*$/gm;
 
 const normalizar = texto => String(texto).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -47,7 +48,8 @@ export function lerFrentes(memoriaDir) {
 const proximoPasso = frente => {
   const secao = frente.corpo.split(/^## /m).find(parte => /^pr[oó]ximo/i.test(parte));
   const linhas = (secao ? secao.split(/\r?\n/).slice(1) : frente.corpo.split(/\r?\n/).filter(linha => !linha.startsWith("#"))).map(linha => linha.trim()).filter(Boolean);
-  return (linhas[0] ?? "sem próximo passo escrito").replace(/^([-*]|\d+[.)])\s+/, "").replace(/\s+/g, " ").slice(0, 180);
+  const passo = (linhas[0] ?? "sem próximo passo escrito").replace(/^([-*]|\d+[.)])\s+/, "").replace(/\s+/g, " ");
+  return passo.length > LIMITE_PASSO ? `${passo.slice(0, passo.lastIndexOf(" ", LIMITE_PASSO))}…` : passo;
 };
 
 const linhaDaFrente = (frente, agora) => {
@@ -108,12 +110,22 @@ export function blocoDaFrente(frente, pasta) {
     cercar([cortarPorLinha(limpar(frente.corpo), LIMITE_FRENTE, `frente cortada, leia ${pasta}/${frente.caminho}`)]);
 }
 
+const conversaDe = chave => String(chave ?? "").split("/")[0];
+
+function frenteDaVez(abertas, { aberto, conversa }) {
+  const donos = conversa ? lerJson(arquivoConversas(), {}) : {};
+  const daConversa = abertas.filter(frente => conversa && conversaDe(donos[frente.id]) === conversaDe(conversa));
+  const minha = daConversa.find(frente => donos[frente.id] === conversa)
+    ?? (daConversa.length === 1 ? daConversa[0] : null)
+    ?? abertas.find(frente => aberto && frente.contexto === aberto)
+    ?? (abertas.length === 1 ? abertas[0] : null);
+  return { minha, outras: [...daConversa, ...abertas.filter(frente => !daConversa.includes(frente))].filter(frente => frente !== minha) };
+}
+
 export function contextoDoHandoff(memoriaDir, { pasta, aberto = null, conversa = null } = {}) {
   const abertas = sincronizarHandoff(memoriaDir).frentes.filter(frente => frente.aberta);
   if (!abertas.length) return { texto: null, entregues: [] };
-  const donos = conversa ? lerJson(arquivoConversas(), {}) : {};
-  const minha = abertas.find(frente => conversa && donos[frente.id] === conversa) ?? abertas.find(frente => aberto && frente.contexto === aberto) ?? (abertas.length === 1 ? abertas[0] : null);
-  const outras = abertas.filter(frente => frente !== minha);
+  const { minha, outras } = frenteDaVez(abertas, { aberto, conversa });
   const agora = Date.now();
   const partes = [];
   if (minha) partes.push(blocoDaFrente(minha, pasta));
