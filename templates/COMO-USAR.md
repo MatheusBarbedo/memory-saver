@@ -121,4 +121,4 @@ Testes de integração sobem um SQLite em memória por teste.
 - Registro que deixou de valer: `expires` com a data de hoje.
 - Pendência feita: `expires` com a data de hoje.
 
-Se o retorno de uma escrita avisar de possível dado sensível ou de frontmatter inválido, corrija na hora.
+Se o retorno de uma escrita avisar de possível dado sensível ou de frontmatter inválido, corrija na hora. Se o commit da memória for recusado, a mensagem diz o arquivo e o conserto: conserte, não pule com `--no-verify`.

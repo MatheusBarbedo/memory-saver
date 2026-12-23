@@ -13,6 +13,7 @@ import { lerEntradas } from "./src/memoria.js";
 import { buscar } from "./src/busca.js";
 import { faltaParaOSignificado, indexarVetores, lerVetores, MODELO, pastaDoModelo, semVetor, vetorDaFala } from "./src/significado.js";
 import { instalarSignificado } from "./src/instala-significado.js";
+import { conferirCommit, ligarTrava } from "./src/conferir-commit.js";
 
 const LIMITE_DA_BUSCA = 10;
 const AJUDA = `Uso: node memory.js <comando>
@@ -36,6 +37,7 @@ const AJUDA = `Uso: node memory.js <comando>
   significado instalar            baixa o modelo local (cerca de 230 MB, gratuito) e liga a busca
   significado indexar [workspace] calcula os vetores que faltam
   stats [workspace]               o que foi injetado e o que nunca casou
+  trava [workspace]               liga o pre-commit do repositório da memória (só se ela tiver git próprio)
   hook <evento>                   entrada dos hooks do Claude Code e do Codex`;
 
 function lerArgs(argv) {
@@ -188,6 +190,21 @@ async function main(argv) {
     const achados = buscar({ fala, entradas: lerEntradas(memoriaDir), vetor: ligado ? vetorDaFala(fala) : null, vetores, dataHoje: hoje() }).slice(0, LIMITE_DA_BUSCA);
     console.log(ligado ? "Por palavra e significado:" : "Só por palavra (a busca por significado não está instalada):");
     for (const { entrada, nota } of achados) console.log(`  ${nota.toFixed(1)}  ${entrada.id}\n       ${(entrada.geral ? entrada.secao : entrada.description).slice(0, 200)}`);
+    return;
+  }
+
+  if (comando === "trava") {
+    const { ligada, arquivo, motivo } = ligarTrava(memoriaOuErro(alvo));
+    if (!ligada) throw new Error(`a trava não foi ligada: ${motivo}`);
+    console.log(`Trava ligada em ${arquivo}: recusa registro zerado ou sem frontmatter, chave de API e frente ou estado que cresce acima do teto.`);
+    return;
+  }
+
+  if (comando === "conferir-commit") {
+    const problemas = conferirCommit(process.cwd());
+    if (!problemas.length) return;
+    console.error(`memory-saver: commit recusado.\n${problemas.map(problema => `- ${problema}`).join("\n")}`);
+    process.exitCode = 1;
     return;
   }
 

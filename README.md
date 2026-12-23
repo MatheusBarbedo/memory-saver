@@ -112,6 +112,7 @@ Fora de um workspace com `memoria/`, os hooks respondem `{}`. A memória automá
 | `migrar [workspace]` | Lê a estrutura antiga (arquivos soltos por tipo, frontmatter com `titulo`, `resumo`, `assuntos`...) e grava só um plano em markdown (`--saida <arquivo>`, padrão `plano-migracao.md`): origem, destino tipo/contexto, conversão do frontmatter e os casos duvidosos. `--aplicar` executa |
 | `buscar <texto>` | Procura na memória da pasta atual por palavra e por significado |
 | `significado [workspace]` | Situação da busca por significado. `significado instalar` baixa e liga; `significado indexar [workspace]` calcula os vetores que faltam |
+| `trava [workspace]` | Liga o pre-commit do repositório da memória |
 | `stats [workspace]` | O que foi injetado, quantas vezes, e o que nunca casou com nenhum pedido |
 
 Na conversa: "lembra disso" ou `/lembrar` salva na hora; "revisa a memória" roda o `lint` e propõe as correções.
@@ -123,6 +124,8 @@ Na conversa: "lembra disso" ou `/lembrar` salva na hora; "revisa a memória" rod
 ## Git
 
 O `init` não deixa nada aparecer como mudança no repositório do workspace: `memoria/` e o que mais ele criar entram no `.git/info/exclude` (nunca no `.gitignore`), e, se o `CLAUDE.md` da raiz for versionado, a linha vai para o `CLAUDE.local.md`.
+
+Com a memória num repositório git próprio, `node memory.js trava` liga um pre-commit que recusa registro zerado ou sem frontmatter (que não chegaria a ninguém), chave de API ou chave privada, e frente ou estado que cresce acima do teto que chega às sessões. Diminuir sempre passa.
 
 Para versionar a memória depois, tire a linha `/memoria/` do bloco `# memory-saver` em `.git/info/exclude` e faça o commit normalmente. Deixe `memoria/graphify-out/` fora do git: é gerado.
 
