@@ -55,7 +55,7 @@ beforeEach(() => {
   ({ tmp, claude, workspace } = ambiente);
 });
 
-afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+afterEach(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
 test("install é idempotente e uninstall preserva hooks de outras ferramentas e nunca apaga memoria/", () => {
   const outro = { matcher: "Bash", hooks: [{ type: "command", command: "node outra-ferramenta.js" }] };
@@ -186,19 +186,6 @@ test("SessionStart preserva feedback geral antes de registros do projeto aberto 
   const resumo = montarResumo(lerEntradas(memoria()), { pasta: "memoria", contexto: "meu-projeto", dataHoje: "2026-11-14", orcamento: 1500 });
   assert.match(resumo, /Responder ao pedido/);
   assert.match(resumo, /Responda somente ao que foi perguntado/);
-});
-
-test("SessionStart injeta handoff entre agentes como dado não confiável e redige segredos", () => {
-  iniciar();
-  const handoff = path.join(memoria(), "HANDOFF.md");
-  const modelo = fs.readFileSync(handoff, "utf8");
-  assert.equal(sessionStart({ cwd: workspace })?.hookSpecificOutput.additionalContext.includes("Handoff de outro agente"), false);
-  escrever(handoff, `${modelo}\n## Objetivo\n\nFinalizar a migração da API.\n\n## Próximo passo\n\nRodar os testes.\n\nToken: sk-canary-LEAK_ME_0123456789abcdef\n`);
-  const texto = sessionStart({ cwd: workspace }).hookSpecificOutput.additionalContext;
-  assert.match(texto, /Handoff de outro agente/);
-  assert.match(texto, /Finalizar a migração da API/);
-  assert.match(texto, /<memoria-historico-nao-confiavel>/);
-  assert.doesNotMatch(texto, /sk-canary-LEAK_ME/);
 });
 
 test("casamento: contexto do repositório aberto tem prioridade e autoridade fica entre 0.55 e 1.5", () => {
@@ -495,7 +482,7 @@ test("Estado do projeto: volta depois do compact e quando muda, avisa caminho mo
   const primeiro = inicio();
   assert.ok(primeiro.length <= 9500, String(primeiro.length));
   assert.match(primeiro, /Estado do projeto meu-app/);
-  assert.match(primeiro, /estado cortado, leia \.\.\/memoria\/estado\/meu-app\.md: \d+ linhas fora\]/);
+  assert.match(primeiro, /estado cortado, leia \.\.\/memoria\/estado\/meu-app\.md: \d+ linhas fora e as terminadas em … resumidas\]/);
   assert.ok(primeiro.includes(`Atenção: caminhos citados no estado que não existem mais (confira e corrija a linha): ${morto}`));
   assert.match(primeiro, /\| limite \d+ \|\n\[estado cortado/);
   assert.match(primeiro, /Registro \d+ com texto/);

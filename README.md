@@ -34,7 +34,8 @@ Tipo em cima, contexto dentro:
 └─ memoria/
    ├─ INDICE.md              gerado, agrupado por tipo e contexto; nunca editado à mão
    ├─ COMO-USAR.md           protocolo de leitura e escrita para os agentes
-   ├─ HANDOFF.md             estado temporário para troca entre Claude e Codex
+   ├─ HANDOFF.md             lista das frentes abertas, gerada
+   ├─ handoff/<frente>.md    estado temporário de cada trabalho, até 3.000 caracteres
    ├─ aprendizados/
    │  ├─ README.md           o que vale em qualquer projeto, uma seção datada por item
    │  └─ meu-app/
@@ -75,7 +76,7 @@ Todo hook responde JSON válido, termina com exit 0, nunca bloqueia e falha em s
 
 | Momento | O que acontece |
 |---|---|
-| Início da sessão (inclusive depois de compactar) | Claude Code e Codex recebem um resumo em camadas com orçamento de 4000 caracteres (`MEMORY_SAVER_ORCAMENTO`, piso 1500, teto 9000), o handoff preenchido e o estado do projeto; fixados primeiro, depois feedbacks gerais de comportamento e o contexto aberto. Itens continuam sujeitos ao orçamento |
+| Início da sessão (inclusive depois de compactar) | Claude Code e Codex recebem um resumo em camadas com orçamento de 4000 caracteres (`MEMORY_SAVER_ORCAMENTO`, piso 1500, teto 9000), o handoff da frente desta conversa (inteiro, até 3.000 caracteres), as outras frentes abertas em uma linha e o estado do projeto; fixados primeiro, depois feedbacks gerais de comportamento e o contexto aberto. Itens continuam sujeitos ao orçamento |
 | Cada pedido | Claude Code e Codex recebem até 5 ponteiros diretos, seguidos por registros relacionados via `[[links]]`, sem ultrapassar o limite. A busca casa nome, descrição, texto e contexto; contexto aberto tem prioridade. Antes deles vem o aviso de contexto: o hook lê a cauda do transcript (Claude: `input_tokens` mais cache lido e escrito da última resposta; Codex: `last_token_usage.input_tokens` do último `token_count`, achando o rollout pelo `session_id` quando a entrada não traz `transcript_path`) e avisa a partir de 400k, insistindo a partir de 700k (`MEMORY_SAVER_CONTEXTO_AVISO` e `MEMORY_SAVER_CONTEXTO_INSISTE`, em tokens, mudam os dois limites) |
 | Escrita em `memoria/` | O hook do Claude Code refaz o índice e avisa sobre segredo ou frontmatter inválido. Codex atualiza a recuperação no próximo pedido/sessão; o handoff é escrito explicitamente, sem captura automática de prompts ou transcript |
 

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { gravarJson, lerJson, pastaEstado } from "./estado.js";
 import { cercar, limpar } from "./resumo.js";
+import { termos } from "./casamento.js";
 
 export const PASTA_ESTADO = "estado";
 export const TETO_HOOK = 9500;
@@ -41,14 +42,45 @@ export function cortarPorLinha(texto, limite, aviso) {
   return `${cabem.join("\n")}\n[${aviso}: ${linhas.length - cabem.length} linhas fora]`;
 }
 
+const LINHAS_DO_PEDIDO = 8;
+const LINHA_RESUMIDA = 160;
+const SEMPRE_CHEGA = /^## (objetivo|antes de agir)/i;
+const ESTRUTURA = /^(#|\|[\s|:-]+\|\s*$)/;
+
+export function recorteDoEstado(corpo, limite, pedido = "", aviso = "") {
+  if (corpo.length <= limite) return corpo;
+  const linhas = corpo.split("\n");
+  const procurados = new Set(termos(pedido));
+  const daLinha = linhas.map(linha => new Set(termos(linha)));
+  const raridade = termo => Math.log(1 + linhas.length / (1 + daLinha.filter(conjunto => conjunto.has(termo)).length));
+  let secao = "";
+  const fichas = linhas.map((linha, posicao) => {
+    if (linha.startsWith("## ")) secao = linha;
+    const fixa = SEMPRE_CHEGA.test(secao) || ESTRUTURA.test(linha) || !linha.trim() || /^\|[\s|:-]+\|\s*$/.test(linhas[posicao + 1] ?? "");
+    return { linha, posicao, fixa, pontos: fixa ? 0 : [...procurados].filter(termo => daLinha[posicao].has(termo)).reduce((soma, termo) => soma + raridade(termo), 0) };
+  });
+  const cabem = new Map(fichas.filter(ficha => ficha.fixa).map(ficha => [ficha.posicao, ficha.linha]));
+  let sobra = limite - [...cabem.values()].reduce((soma, linha) => soma + linha.length + 1, 0);
+  const encaixar = (ficha, texto) => {
+    if (texto.length + 1 > sobra) return;
+    cabem.set(ficha.posicao, texto);
+    sobra -= texto.length + 1;
+  };
+  const soltas = fichas.filter(ficha => !ficha.fixa);
+  for (const ficha of soltas.filter(item => item.pontos > 0).sort((a, b) => b.pontos - a.pontos || a.posicao - b.posicao).slice(0, LINHAS_DO_PEDIDO)) encaixar(ficha, ficha.linha);
+  for (const ficha of soltas) if (!cabem.has(ficha.posicao)) encaixar(ficha, ficha.linha.length > LINHA_RESUMIDA ? `${ficha.linha.slice(0, LINHA_RESUMIDA)}…` : ficha.linha);
+  return `${linhas.map((_, posicao) => cabem.get(posicao)).filter(linha => linha !== undefined).join("\n")}\n[${aviso}: ${linhas.length - cabem.size} linhas fora e as terminadas em … resumidas]`;
+}
+
 export const caminhosMortos = corpo =>
   [...new Set([...corpo.matchAll(/`([A-Za-z]:[\\/][^`*?<>|{}]+)`/g)].map(achado => achado[1].trim()))].filter(caminho => !fs.existsSync(caminho));
 
-export function blocoDoEstado(estado, pasta) {
-  const mortos = caminhosMortos(estado.corpo);
+export function blocoDoEstado(estado, pasta, pedido = "") {
+  const recorte = recorteDoEstado(limpar(estado.corpo), LIMITE_ESTADO, pedido, `estado cortado, leia ${pasta}/${estado.caminho}`);
+  const mortos = caminhosMortos(recorte);
   const atencao = mortos.length ? `\nAtenção: caminhos citados no estado que não existem mais (confira e corrija a linha): ${mortos.map(limpar).join("; ")}` : "";
   return `Estado do projeto ${limpar(estado.contexto)} (${pasta}/${estado.caminho}): o que já existe e funciona. Antes de planejar, diga o que vai reaproveitar daqui e faça só o que falta; se o pedido do dono mostrar que uma linha está velha ou faltando, corrija a linha no arquivo.${atencao}\n` +
-    cercar([cortarPorLinha(limpar(estado.corpo), LIMITE_ESTADO, `estado cortado, leia ${pasta}/${estado.caminho}`)]);
+    cercar([recorte]);
 }
 
 const arquivoSessoes = () => path.join(pastaEstado(), "estados-injetados.json");

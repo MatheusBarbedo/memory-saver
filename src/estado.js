@@ -9,11 +9,21 @@ export const pastaCodex = () => process.env.CODEX_HOME || path.join(os.homedir()
 
 export const lerTexto = arquivo => fs.existsSync(arquivo) ? fs.readFileSync(arquivo, "utf8") : null;
 
+const TENTATIVAS_DE_TROCA = 6;
+
 export function gravarTexto(arquivo, texto) {
   fs.mkdirSync(path.dirname(arquivo), { recursive: true });
   const temporario = `${arquivo}.${process.pid}.tmp`;
   fs.writeFileSync(temporario, texto, "utf8");
-  fs.renameSync(temporario, arquivo);
+  for (let tentativa = 1; ; tentativa++) {
+    try { return fs.renameSync(temporario, arquivo); } catch (erro) {
+      if (!["EPERM", "EACCES", "EBUSY"].includes(erro.code) || tentativa === TENTATIVAS_DE_TROCA) {
+        fs.rmSync(temporario, { force: true });
+        throw erro;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 * tentativa);
+    }
+  }
 }
 
 export function lerJson(arquivo, padrao = null) {

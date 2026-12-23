@@ -7,11 +7,12 @@ import { casar } from "./casamento.js";
 import { cercar, limpar, montarResumo, orcamentoDoResumo } from "./resumo.js";
 import { detectarSensivel } from "./sensivel.js";
 import { graphifyLigado, refazerMapaEmSegundoPlano } from "./mapa.js";
-import { contextoDoHandoff } from "./handoff.js";
+import { avisoDaEscrita, blocoDaFrente, contextoDoHandoff, ehHandoff, frentesCitadas, sincronizarHandoff } from "./handoff.js";
 import { avisoDeContexto } from "./contexto.js";
 import { blocoDoEstado, citaEstado, cortarPorLinha, esquecerSessao, LIMITE_ESTADO, lerEstados, marcarInjetado, PASTA_ESTADO, TETO_HOOK } from "./estados.js";
 
 const paraBarra = caminho => caminho.split(path.sep).join("/");
+const conversaAtual = () => process.env.CONVERSA_ID || null;
 const contexto = (evento, texto) => ({ hookSpecificOutput: { hookEventName: evento, additionalContext: texto } });
 
 export function sessionStart(entrada) {
@@ -22,7 +23,8 @@ export function sessionStart(entrada) {
   const pasta = paraBarra(path.relative(cwd, memoriaDir)) || PASTA;
   const aberto = contextoAberto(cwd);
   if (entrada.source === "compact" || entrada.source === "clear") esquecerSessao(entrada.session_id);
-  const handoff = contextoDoHandoff(memoriaDir);
+  const { texto: handoff, entregues } = contextoDoHandoff(memoriaDir, { pasta, aberto, conversa: conversaAtual() });
+  entregues.forEach(frente => marcarInjetado(entrada.session_id, frente.versao));
   const estados = lerEstados(memoriaDir).filter(estado => estado.contexto === aberto && marcarInjetado(entrada.session_id, estado.versao)).map(estado => blocoDoEstado(estado, pasta));
   const blocosExtras = [handoff, ...estados].filter(Boolean);
   const sobra = TETO_HOOK - blocosExtras.join("\n\n").length - 2;
@@ -43,11 +45,12 @@ export function userPromptSubmit(entrada) {
   };
   const achadas = casar(entrada.prompt, lerEntradas(memoriaDir), { contexto: contextoAberto(cwd), dataHoje: hoje() });
   const pasta = paraBarra(path.relative(cwd, memoriaDir)) || PASTA;
-  const estados = lerEstados(memoriaDir).filter(estado => citaEstado(entrada.prompt, estado) && marcarInjetado(entrada.session_id, estado.versao)).map(estado => blocoDoEstado(estado, pasta));
-  if (!achadas.length) return responder(estados);
+  const estados = lerEstados(memoriaDir).filter(estado => citaEstado(entrada.prompt, estado) && marcarInjetado(entrada.session_id, estado.versao)).map(estado => blocoDoEstado(estado, pasta, entrada.prompt));
+  const frentes = frentesCitadas(entrada.prompt, sincronizarHandoff(memoriaDir).frentes).slice(0, 1).filter(frente => marcarInjetado(entrada.session_id, frente.versao)).map(frente => blocoDaFrente(frente, pasta));
+  if (!achadas.length) return responder([...frentes, ...estados]);
   registrarInjecao(memoriaDir, achadas.map(item => item.id));
   const linhas = achadas.map(item => `- ${pasta}/${limpar(item.caminho)}${item.geral ? ` (seção "${limpar(item.secao)}")` : ""}${item.superseded_by ? ` (substituída por ${limpar(item.superseded_by)})` : ""} - ${limpar(item.description).replace(/\s+/g, " ").slice(0, 256)}`);
-  return responder([...estados, `Registros da memória ligados a este pedido (leia o que for relevante antes de agir):\n${cercar(linhas)}`]);
+  return responder([...frentes, ...estados, `Registros da memória ligados a este pedido (leia o que for relevante antes de agir):\n${cercar(linhas)}`]);
 }
 
 export function postToolUse(entrada) {
@@ -63,6 +66,10 @@ export function postToolUse(entrada) {
     if (!injetado) return null;
     const tamanho = fs.readFileSync(absoluto, "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "").trim().length;
     return tamanho > LIMITE_ESTADO ? contexto("PostToolUse", `memory-saver: o estado ${paraBarra(relativo)} tem ${tamanho} caracteres e só ${LIMITE_ESTADO} entram na sessão (teto de 10 mil do hook do Claude Code, junto com o resumo); enxugue as linhas até caber.`) : null;
+  }
+  if (ehHandoff(paraBarra(relativo))) {
+    const avisoHandoff = avisoDaEscrita(memoriaDir, paraBarra(relativo), conversaAtual());
+    return avisoHandoff ? contexto("PostToolUse", `memory-saver: ${avisoHandoff}.`) : null;
   }
   if (!PASTAS.includes(relativo.split(path.sep)[0]) || !absoluto.endsWith(".md")) return null;
   const { entradas } = atualizarIndice(memoriaDir);

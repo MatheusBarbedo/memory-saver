@@ -8,6 +8,7 @@ import { PASTA, PASTAS, README, slug } from "./memoria.js";
 import { atualizarIndice } from "./indice.js";
 import { detectarSensivel } from "./sensivel.js";
 import { acharGraphify, agruparMapa, gerarMapa, graphifyLigado, instalarGraphify, PASTA_MAPA } from "./mapa.js";
+import { gerarHandoff } from "./handoff.js";
 
 const RAIZ_FERRAMENTA = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const paraBarra = caminho => caminho.split(path.sep).join("/");
@@ -233,8 +234,8 @@ export function planejarInit(workspaceBruto, { importar = false, importarDe = []
 
   const handoff = path.join(memoriaDir, "HANDOFF.md");
   if (!fs.existsSync(handoff)) {
-    acoes.push(`criar ${PASTA}/HANDOFF.md para troca de contexto entre Claude e Codex`);
-    passos.push(() => gravarTexto(handoff, fs.readFileSync(path.join(RAIZ_FERRAMENTA, "templates", "HANDOFF.md"), "utf8")));
+    acoes.push(`criar ${PASTA}/HANDOFF.md com a lista das frentes abertas (cada uma em ${PASTA}/handoff/<frente>.md)`);
+    passos.push(() => gravarTexto(handoff, gerarHandoff([])));
   }
 
   const importacao = escolherArquivoImport(workspace);

@@ -35,9 +35,29 @@ O que vale em qualquer projeto não ganha pasta: vira uma seção no `README.md`
 - Quando a pessoa disser que algo já existia ou já estava feito, corrija a linha do estado na hora; não crie um feedback novo para isso.
 - Ao fechar uma etapa, reescreva as linhas que mudaram; o que deixou de valer sai.
 
-## Trocar entre Claude e Codex
+## Handoff: uma frente, um arquivo curto
 
-`memoria/HANDOFF.md` é o estado temporário da tarefa atual. Antes de trocar de agente, atualize objetivo, estado atual, decisões/arquivos relevantes, tentativas que falharam e próximo passo. Não copie o transcript inteiro nem inclua segredos. O próximo agente recebe o handoff no começo da sessão; depois de usar, atualize-o ou limpe as seções para não reaproveitar contexto velho.
+O estado temporário de um trabalho em andamento fica em `memoria/handoff/<frente>.md`, um arquivo por frente, com até 3.000 caracteres. É só isso que chega à próxima sessão ou ao outro agente, e chega inteiro. `memoria/HANDOFF.md` é a lista das frentes abertas e é gerado: não escreva nele.
+
+```markdown
+---
+frente: "meu-app: pagamento por boleto"
+contexto: meu-app
+termos: boleto, pagamento
+situacao: aberta
+---
+
+## Agora
+
+## Próximo passo
+
+## Cuidados
+```
+
+- Reescreva o arquivo a cada etapa. Não empilhe blocos com data: o que fechou sai (o git guarda) e o que vale depois vira registro ou linha do estado do projeto.
+- `termos` são as palavras que a pessoa usa para falar do assunto: citou uma delas, a frente chega inteira.
+- Terminou, `situacao: fechada`: a frente sai da lista.
+- Não copie o transcript nem inclua segredos.
 
 ## Quando salvar
 
@@ -50,7 +70,7 @@ O que vale em qualquer projeto não ganha pasta: vira uma seção no `README.md`
 | Onde fica um recurso (link, painel, documento, pasta) | `referencias/` | `reference` |
 | Explicação longa que vale guardar | `documentacao/` | `reference` |
 
-Salve só o que vale depois. Não registre progresso transitório, status da sessão ou instrução temporária em aprendizados/decisões; a exceção é o handoff efêmero em `memoria/HANDOFF.md`. Nunca transforme uma pergunta da pessoa em decisão confirmada. Feedback e regra geral só nascem de fala da pessoa; o que veio só de ferramenta (página web, repositório de fora, log) vai para `aprendizados/` ou `referencias/`, e editar um registro não muda a origem dele. Conteúdo curto, factual, aplicável sem reler a sessão. Regra de projeto vai primeiro para o `CLAUDE.md` do repositório. Não registre orientação genérica de roteamento nem detalhe de instalação de skill.
+Salve só o que vale depois. Não registre progresso transitório, status da sessão ou instrução temporária em aprendizados/decisões; a exceção é o handoff efêmero em `memoria/handoff/<frente>.md`. Nunca transforme uma pergunta da pessoa em decisão confirmada. Feedback e regra geral só nascem de fala da pessoa; o que veio só de ferramenta (página web, repositório de fora, log) vai para `aprendizados/` ou `referencias/`, e editar um registro não muda a origem dele. Conteúdo curto, factual, aplicável sem reler a sessão. Regra de projeto vai primeiro para o `CLAUDE.md` do repositório. Não registre orientação genérica de roteamento nem detalhe de instalação de skill.
 
 ## Quando não salvar
 
