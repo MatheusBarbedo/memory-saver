@@ -20,7 +20,7 @@ import { chaveDoTexto } from "./textos.js";
 const MENOR_ESTADO = 2500;
 const MOLDURA_DO_ESTADO = 900;
 const MENOR_FALA = 12;
-const VEZES_DA_PASTA = 4;
+const VEZES_DA_PASTA = 6;
 const paraBarra = caminho => caminho.split(path.sep).join("/");
 const conversaAtual = () => process.env.CONVERSA_ID || null;
 const contexto = (evento, texto) => ({ hookSpecificOutput: { hookEventName: evento, additionalContext: texto } });
