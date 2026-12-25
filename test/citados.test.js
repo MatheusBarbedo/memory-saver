@@ -40,7 +40,25 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(ambiente.tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
 test("acha os caminhos entre crases, com linha e dentro de comando, e ignora texto e endereço", () => {
-  assert.deepEqual(arquivosCitados("Em `src/a.js:12-30` e `node tools/b.mjs --x`; ver `src/a.js`. Fora de crase src/c.js; `https://x.y/z.js`, `pasta/` e `nome.js` não contam."), ["src/a.js", "tools/b.mjs"]);
+  assert.deepEqual(arquivosCitados("Em `src/a.js:12-30` e `node tools/b.mjs --x`; ver `src/a.js` e `docs/decisões/ação.md`. Fora de crase src/c.js; `https://x.y/z.js`, `pasta/` e `nome.js` não contam."), ["src/a.js", "tools/b.mjs", "docs/decisões/ação.md"]);
+});
+
+test("nome apagado que nasce de novo com outro conteúdo não arrasta quem apontava para o antigo", () => {
+  escrever(loja("src", "vale.js"), codigo("vale"));
+  git("add", "-A");
+  git("commit", "-q", "-m", "vale");
+  git("mv", "src/vale.js", "src/bonus.js");
+  git("commit", "-q", "-m", "vale vira bônus");
+  git("rm", "-q", "src/bonus.js");
+  git("commit", "-q", "-m", "sai o bônus");
+  escrever(loja("src", "bonus.js"), "outra coisa\n".repeat(30));
+  git("add", "-A");
+  git("commit", "-q", "-m", "outro bônus");
+  fs.mkdirSync(loja("lib"));
+  git("mv", "src/bonus.js", "lib/premio.js");
+  git("commit", "-q", "-m", "bônus novo vira prêmio");
+  registro(ambiente.workspace, "aprendizados", "loja", "vales", { description: "loja: vales", type: "project" }, "O vale morava em `src/vale.js`; o bônus, em `src/bonus.js`.\n");
+  assert.deepEqual(conferirCitados(memoria(), HOJE).map(({ era, virou }) => [era, virou]), [["src/vale.js", null], ["src/bonus.js", "lib/premio.js"]]);
 });
 
 test("acusa o arquivo que mudou de lugar com o lugar de hoje, e o apagado sem lugar; o resto fica quieto", () => {
@@ -57,7 +75,7 @@ test("acusa o arquivo que mudou de lugar com o lugar de hoje, e o apagado sem lu
 });
 
 test("caminhos só mostra; com --corrigir troca o caminho inteiro, sem tocar no que se parece com ele", () => {
-  registro(ambiente.workspace, "aprendizados", "loja", "carrinho-trava", { description: "loja: o carrinho trava em src/carrinho.js", type: "project" }, "Em `src/carrinho.js:40`, não em `velho/src/carrinho.js` nem em `src/carrinho.json`.\n");
+  registro(ambiente.workspace, "aprendizados", "loja", "carrinho-trava", { description: "loja: o carrinho trava em src/carrinho.js", type: "project" }, "Em `src/carrinho.js:40`, não em `velho/src/carrinho.js` nem em `src/carrinho.json`.\nVer com `git show abc123:src/carrinho.js`.\nO `src/carrinho.js` foi movido para `src/venda/carrinho.ts`.\n");
   const antes = lerRegistro("carrinho-trava");
   const rodar = (...extra) => spawnSync(process.execPath, [MEMORY_JS, "caminhos", ambiente.workspace, ...extra], { encoding: "utf8", env: process.env });
   assert.match(rodar().stdout, /src\/carrinho\.js -> src\/venda\/carrinho\.ts/);
@@ -65,6 +83,7 @@ test("caminhos só mostra; com --corrigir troca o caminho inteiro, sem tocar no 
   assert.match(rodar("--corrigir").stdout, /Registros corrigidos \(1\)/);
   const depois = lerRegistro("carrinho-trava");
   assert.match(depois, /trava em src\/venda\/carrinho\.ts/);
-  assert.match(depois, /`src\/venda\/carrinho\.ts:40`, não em `velho\/src\/carrinho\.js` nem em `src\/carrinho\.json`/);
-  assert.match(rodar().stdout, /continua no lugar/);
+  assert.match(depois, /Em `src\/venda\/carrinho\.ts`, não em `velho\/src\/carrinho\.js` nem em `src\/carrinho\.json`/);
+  assert.match(depois, /`git show abc123:src\/carrinho\.js`/, "o nome de um commit antigo não muda");
+  assert.match(depois, /O `src\/carrinho\.js` foi movido para `src\/venda\/carrinho\.ts`/, "a frase que conta a mudança não muda");
 });

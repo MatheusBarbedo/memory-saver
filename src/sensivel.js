@@ -30,7 +30,9 @@ export const semInvisiveis = texto => String(texto).replace(INVISIVEIS, "");
 const ehMarcador = valor => /^["']?(<[^>]*>|\$\{?[\w.]+\}?|\*+|x+|\.\.\.|seu[_-]?\w*|sua[_-]?\w*|your[_-]?\w*|changeme|example|exemplo|placeholder)["']?$/i.test(valor);
 
 const valorComPinta = valor => /[\d@!#$%^&*+\/=]/.test(valor) || valor.length >= 12;
-const valorGerado = valor => /\d/.test(valor) && /[A-Za-z]/.test(valor);
+const CAMINHO_OU_NOME = /\/.*\.[a-z0-9]{1,5}$|^(?:[a-z]+|\d+)(?:[-_./](?:[a-z]+|\d+))+$/i;
+const valorGerado = valor => /\d/.test(valor) && /[A-Za-z]/.test(valor) && !CAMINHO_OU_NOME.test(valor);
+const fraseComNumero = valor => /\s/.test(valor) && /\d/.test(valor);
 
 const QUEBRA =String.raw`(?:\r?\n|\\n)`;
 const CABECALHO_CHAVE_PRIVADA = String.raw`-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----`;
@@ -54,12 +56,13 @@ const REGRAS = [
   { tipo: "CPF", padrao: /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{11}\b/g, valido: cpfValido },
   { tipo: "CNPJ", padrao: /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b|\b\d{14}\b/g, valido: cnpjValido },
   { tipo: "chave de API", padrao: new RegExp(String.raw`\b(?:${PREFIXOS_DE_CHAVE.join("|")})\b`, "g") },
-  { tipo: "token", padrao: /\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\b/g },
-  { tipo: "token", padrao: /\beyJ[A-Za-z0-9_+\/-]{60,}={0,2}(?![A-Za-z0-9_+\/.=-])/g },
+  { tipo: "token", padrao: /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\b/g },
+  { tipo: "token", padrao: /(?<![A-Za-z0-9_+\/-])eyJ[A-Za-z0-9_+\/-]{60,}={0,2}(?![A-Za-z0-9_+\/.=-])/g },
   { tipo: "token", padrao: /\b\d{8,10}:[A-Za-z0-9_-]{35,}\b/g },
   { tipo: "token", padrao: /\bBearer\s+([A-Za-z0-9._~+\/-]{20,}=*)/g, grupo: 1 },
   { tipo: "token", padrao: atribuicao("Authorization", String.raw`${ASPA}Basic\s+([A-Za-z0-9+/]{8,}={0,2})`), grupo: 1 },
   { tipo: "token", padrao: atribuicao(NOME_DE_SEGREDO, String.raw`${ASPA}([A-Za-z0-9_\-./+=@!#$%^&*]{6,})`), grupo: 1, valido: valorComPinta },
+  { tipo: "token", padrao: atribuicao("(?:password|passwd|senha|passphrase)", String.raw`("[^"\r\n]{6,}"|'[^'\r\n]{6,}')`), grupo: 1, valido: fraseComNumero },
   { tipo: "token", padrao: atribuicao(NOME_COMPOSTO, String.raw`${ASPA}([A-Za-z0-9_\-./+=@!#$%^&*~]{8,})`), grupo: 1, valido: valorGerado },
   { tipo: "token", padrao: atribuicao("secret_key_base", `${ASPA}([A-Za-z0-9_+/=-]{20,})`), grupo: 1 },
   { tipo: "token", padrao: atribuicao(NOME_DE_AMBIENTE, String.raw`("[^"\r\n]+"|'[^'\r\n]+'|\S+)`, "g"), grupo: 1 },
@@ -94,14 +97,23 @@ export function detectarSensivel(texto) {
     });
 }
 
-export function redigir(texto) {
-  let limpo = semInvisiveis(texto);
-  const trechos = acharTrechos(limpo).sort((a, b) => b.inicio - a.inicio);
-  let limite = Infinity;
-  for (const { tipo, inicio, fim } of trechos) {
-    if (fim > limite) continue;
-    limpo = `${limpo.slice(0, inicio)}[REDACTED:${tipo}]${limpo.slice(fim)}`;
-    limite = inicio;
+function juntarSobrepostos(trechos) {
+  const juntos = [];
+  for (const trecho of trechos.toSorted((a, b) => a.inicio - b.inicio || b.fim - a.fim)) {
+    const ultimo = juntos.at(-1);
+    if (ultimo && trecho.inicio < ultimo.fim) ultimo.fim = Math.max(ultimo.fim, trecho.fim);
+    else juntos.push({ ...trecho });
   }
-  return limpo;
+  return juntos;
+}
+
+export function redigir(texto) {
+  const limpo = semInvisiveis(texto);
+  let saida = "";
+  let ate = 0;
+  for (const { tipo, inicio, fim } of juntarSobrepostos(acharTrechos(limpo))) {
+    saida += `${limpo.slice(ate, inicio)}[REDACTED:${tipo}]`;
+    ate = fim;
+  }
+  return saida + limpo.slice(ate);
 }

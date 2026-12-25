@@ -8,6 +8,7 @@ import { escreverFrontmatter, lerFrontmatter } from "../src/frontmatter.js";
 import { lerEntradas } from "../src/memoria.js";
 import { montarResumo } from "../src/resumo.js";
 import { atualizarIndice, gerarIndice } from "../src/indice.js";
+import { caminhosMortos } from "../src/estados.js";
 import { autoridade, casar } from "../src/casamento.js";
 import { postToolUse, sessionStart, userPromptSubmit } from "../src/hooks.js";
 import { desinstalarMaquina, instalarMaquina, planejarInit } from "../src/instalador.js";
@@ -466,6 +467,10 @@ test("Estado do projeto: entra inteiro no início da sessão do repo e uma vez p
   assert.doesNotMatch(pedido("e a vision do cecil?"), /Estado do projeto porto/);
   assert.doesNotMatch(pedido("visionário"), /Estado do projeto porto/);
   assert.match(userPromptSubmit({ cwd: repo, session_id: "s2", prompt: "FFBE" }).hookSpecificOutput.additionalContext, /Estado do projeto porto/);
+});
+
+test("linha do estado resumida no meio de um caminho não vira aviso de caminho morto", () => {
+  assert.deepEqual(caminhosMortos("- Etapas em `I:\\dados\\esc…\n- Sobras em `I:\\nao\\existe.txt` e no resto.\n"), ["I:\\nao\\existe.txt"]);
 });
 
 test("Estado do projeto: volta depois do compact e quando muda, avisa caminho morto e cabe no teto do hook", () => {

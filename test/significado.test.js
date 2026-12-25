@@ -102,16 +102,18 @@ test("índice de vetores acompanha a memória: registro novo entra, vencido e su
 test("registro ou regra geral que nasce muito parecido com outro é avisado uma vez, na gravação; o lint lista os pares", () => {
   indexarVetores(memoria());
   atualizarIndice(memoria());
-  const gravou = (...partes) => postToolUse({ cwd: ambiente.workspace, tool_input: { file_path: path.join(memoria(), ...partes) } })?.hookSpecificOutput.additionalContext ?? "";
+  const gravar = (tool_response, ...partes) => postToolUse({ cwd: ambiente.workspace, tool_input: { file_path: path.join(memoria(), ...partes) }, tool_response })?.hookSpecificOutput.additionalContext ?? "";
+  const gravou = (...partes) => gravar({ type: "update" }, ...partes);
   registro(ambiente.workspace, "decisoes", "fiscal", "imposto-do-frete", { description: "fiscal: o imposto do frete arredonda para cima", type: "decision" });
   const aviso = gravou("decisoes", "fiscal", "imposto-do-frete.md");
-  assert.match(aviso, /registro novo muito parecido com aprendizados\/fiscal\/calculo-de-imposto\.md \("fiscal: o imposto arredonda para baixo"\)/);
+  assert.match(aviso, /registro novo muito parecido com aprendizados\/fiscal\/calculo-de-imposto\.md/);
   assert.match(aviso, /superseded_by/);
   assert.doesNotMatch(aviso, /imposto-do-frete\.md/);
+  assert.match(gravar({ type: "create" }, "decisoes", "fiscal", "imposto-do-frete.md"), /calculo-de-imposto/, "outra sessão refez o índice antes deste gancho");
   registro(ambiente.workspace, "decisoes", "fiscal", "imposto-do-frete", { description: "fiscal: o imposto do frete arredonda para cima sempre", type: "decision" });
   assert.equal(gravou("decisoes", "fiscal", "imposto-do-frete.md"), "", "editar um registro que já existia não avisa de novo");
   secaoGeral(ambiente.workspace, "feedback", "Nada de inglês nos avisos", "2026-12-24", "Só português.");
-  assert.match(gravou("feedback", "README.md"), /feedback\/README\.md#responder-sempre-em-portugues \("Responder sempre em português"\)/);
+  assert.match(gravou("feedback", "README.md"), /feedback\/README\.md#responder-sempre-em-portugues/);
   escrever(path.join(memoria(), "decisoes", "README.md"), "# Decisões gerais\n\n## \n\nSem título.\n");
   assert.match(gravou("decisoes", "README.md"), /seção inválida em memoria\/decisoes\/README\.md: cabeçalho de seção vazio/);
   registro(ambiente.workspace, "decisoes", "loja", "assunto-novo", { description: "loja: publicar a arte do imposto antes de dormir", type: "decision" });

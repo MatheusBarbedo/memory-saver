@@ -69,11 +69,20 @@ test("segredo dito pelo nome do campo sai inteiro, em JSON, YAML, seta, ambiente
     assert.equal(redigir(montar(valor)).includes(valor.slice(-12)), false, nome);
   }
   assert.equal(redigir(`DB_PASSWORD='abre te sesamo 9'`), "DB_PASSWORD=[REDACTED:token]");
+  assert.equal(redigir(`password: "abre te sesamo 9"`), "password: [REDACTED:token]");
+});
+
+test("segredo dentro de outro sai como um só, sem sobrar pedaço do de fora", () => {
+  for (const texto of ['API_KEY="abre9te sesamo dourado"', 'CLIENT_SECRET="abre9te sesamo dourado"', 'DB_PASSWORD="abre te senha=xyz987 dourado"']) {
+    const saida = redigir(`antes ${texto} depois`);
+    assert.doesNotMatch(saida, /abre|sesamo|xyz987|dourado/, texto);
+    assert.match(saida, /^antes [A-Z_]+=\[REDACTED:token\] depois$/, texto);
+  }
 });
 
 test("texto comprido e repetitivo não trava o verificador", () => {
-  for (const pedaco of ["a.", "access_", "A_", "senha: ", "<", 'KEY="', "secret", "eyJa"]) {
-    const texto = pedaco.repeat(Math.ceil(60000 / pedaco.length));
+  for (const pedaco of ["a.", "access_", "A_", "senha: ", "<", 'KEY="', "secret", "eyJa", "eyJa-", "eyJabcdefgh/", "senha: \"a "]) {
+    const texto = `${pedaco.repeat(Math.ceil(60000 / pedaco.length))}.`;
     const inicio = performance.now();
     redigir(texto);
     assert.ok(performance.now() - inicio < 500, pedaco);
@@ -81,7 +90,7 @@ test("texto comprido e repetitivo não trava o verificador", () => {
 });
 
 test("nome de segredo, marcador e prosa sobre chave não disparam", () => {
-  for (const texto of ["existingSecret: banco-de-producao", "secret:\n  secretName: certificado-tls", "SharedAccessKeyName=RootManageSharedAccessKey", "PartitionKey=usuarios", "Access-Control-Allow-Credentials: true", "npm_config_registry aponta para o espelho", "a ação pypi-publish-release roda no fim", "o jogo bodo-glimt-2026-final-resumo-completo", "clientSecret: ${CLIENT_SECRET}", 'API_TOKEN="<seu-token>"', "o accessToken expira em 1 hora", "max_output_tokens = 16000"]) assert.deepEqual(detectarSensivel(texto), [], texto);
+  for (const texto of ["existingSecret: banco-de-producao", "secret:\n  secretName: certificado-tls", "SharedAccessKeyName=RootManageSharedAccessKey", "PartitionKey=usuarios", "Access-Control-Allow-Credentials: true", "npm_config_registry aponta para o espelho", "a ação pypi-publish-release roda no fim", "o jogo bodo-glimt-2026-final-resumo-completo", "clientSecret: ${CLIENT_SECRET}", 'API_TOKEN="<seu-token>"', "o accessToken expira em 1 hora", "max_output_tokens = 16000", "privateKey: docs/chaves-2026.md", "refreshToken => src/auth2/refresh.ts", "sessionKey: sessao-2026-12-25", 'senha: "guardada no cofre do dono"']) assert.deepEqual(detectarSensivel(texto), [], texto);
 });
 
 test("redigir troca o segredo por marcador e preserva o resto", () => {

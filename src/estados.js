@@ -73,7 +73,7 @@ export function recorteDoEstado(corpo, limite, pedido = "", aviso = "") {
 }
 
 export const caminhosMortos = corpo =>
-  [...new Set([...corpo.matchAll(/`([A-Za-z]:[\\/][^`*?<>|{}]+)`/g)].map(achado => achado[1].trim()))].filter(caminho => !fs.existsSync(caminho));
+  [...new Set([...corpo.matchAll(/`([A-Za-z]:[\\/][^`*?<>|{}…\r\n]+)`/g)].map(achado => achado[1].trim()))].filter(caminho => !fs.existsSync(caminho));
 
 export function blocoDoEstado(estado, pasta, pedido = "", limite = LIMITE_ESTADO) {
   const recorte = recorteDoEstado(limpar(estado.corpo), limite, pedido, `estado cortado, leia ${pasta}/${estado.caminho}`);

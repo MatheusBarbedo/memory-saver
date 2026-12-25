@@ -117,12 +117,13 @@ export function userPromptSubmit(entrada) {
   return responder();
 }
 
-function avisoDeParecido(memoriaDir, entradas, gravadas, indiceDeAntes) {
-  const nova = indiceDeAntes && significadoLigado() ? gravadas.find(item => !item.erros.length && !indiceDeAntes.includes(tituloNoIndice(item))) : null;
+function avisoDeParecido(memoriaDir, entradas, gravadas, { indiceDeAntes, criou }) {
+  const nasceu = item => (criou && !item.geral) || (indiceDeAntes !== null && !indiceDeAntes.includes(tituloNoIndice(item)));
+  const nova = significadoLigado() ? gravadas.find(item => !item.erros.length && nasceu(item)) : null;
   if (!nova) return null;
   const parecidos = parecidosCom(nova, entradas.filter(item => vigente(item, hoje())), lerVetores(memoriaDir), vetorDaFala(textoCurto(nova))).slice(0, MAXIMO_DE_PARECIDOS);
   if (!parecidos.length) return null;
-  return `registro novo muito parecido com ${parecidos.map(({ outra }) => `${outra.id} ("${limpar(outra.geral ? outra.secao : outra.description).slice(0, 140)}")`).join(" e ")}. Se for o mesmo assunto, junte num só; se o antigo perdeu a vez, marque nele quem o substitui (superseded_by, ou "Substituída por:" na seção geral); se são coisas diferentes, siga`;
+  return `registro novo muito parecido com ${parecidos.map(({ outra }) => limpar(outra.id)).join(" e ")}: leia antes de seguir. Se for o mesmo assunto, junte num só; se o antigo perdeu a vez, marque nele quem o substitui (superseded_by, ou "Substituída por:" na seção geral); se são coisas diferentes, siga`;
 }
 
 export function postToolUse(entrada) {
@@ -156,7 +157,7 @@ export function postToolUse(entrada) {
   if (invalida) avisos.push(`${invalida.geral ? "seção inválida" : "frontmatter inválido"} em ${nome}: ${invalida.erros.join("; ")}`);
   const achados = detectarSensivel(fs.readFileSync(absoluto, "utf8"));
   if (achados.length) avisos.push(`possível dado sensível em ${nome}: ${achados.map(achado => `${achado.tipo} (linha ${achado.linha})`).join(", ")}. A memória não guarda dado sensível: remova ou troque por um marcador como <TOKEN> e registre só onde o dado fica`);
-  const parecido = avisoDeParecido(memoriaDir, entradas, gravadas, indiceDeAntes);
+  const parecido = avisoDeParecido(memoriaDir, entradas, gravadas, { indiceDeAntes, criou: entrada.tool_response?.type === "create" });
   if (parecido) avisos.push(parecido);
   return avisos.length ? contexto("PostToolUse", `memory-saver: ${avisos.join(". ")}.`) : null;
 }
