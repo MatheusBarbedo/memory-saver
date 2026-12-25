@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { hoje, normalizarCaminho, registrarEntrega, registrarInjecao } from "./estado.js";
+import { hoje, lerTexto, normalizarCaminho, registrarEntrega, registrarInjecao } from "./estado.js";
 import { acharMemoriaConfiavel, contextoAberto, lerEntradas, PASTA, PASTAS } from "./memoria.js";
-import { atualizarIndice } from "./indice.js";
+import { atualizarIndice, NOME_INDICE, tituloNoIndice } from "./indice.js";
 import { casar, termos } from "./casamento.js";
 import { blocoDasRegrasGerais, blocoDasRegrasDoProjeto, cercar, limpar, montarResumo, orcamentoDoResumo } from "./resumo.js";
 import { detectarSensivel } from "./sensivel.js";
@@ -12,15 +12,16 @@ import { avisoDeContexto } from "./contexto.js";
 import { blocoDoEstado, citaEstado, cortarPorLinha, esquecerSessao, jaInjetado, LIMITE_ESTADO, lerEstados, marcarInjetado, PASTA_ESTADO, TETO_HOOK } from "./estados.js";
 import { lerPedido } from "./fala.js";
 import { lerConversa, projetosCitados } from "./conversa.js";
-import { buscar } from "./busca.js";
+import { buscar, vigente } from "./busca.js";
 import { blocoDaBusca, escolher } from "./entrega.js";
-import { indexarEmSegundoPlano, lerVetores, semVetor, significadoLigado, vetorDaFala } from "./significado.js";
-import { chaveDoTexto } from "./textos.js";
+import { indexarEmSegundoPlano, lerVetores, parecidosCom, semVetor, significadoLigado, vetorDaFala } from "./significado.js";
+import { chaveDoTexto, textoCurto } from "./textos.js";
 
 const MENOR_ESTADO = 2500;
 const MOLDURA_DO_ESTADO = 900;
 const MENOR_FALA = 12;
 const VEZES_DA_PASTA = 6;
+const MAXIMO_DE_PARECIDOS = 2;
 const paraBarra = caminho => caminho.split(path.sep).join("/");
 const conversaAtual = () => process.env.CONVERSA_ID || null;
 const contexto = (evento, texto) => ({ hookSpecificOutput: { hookEventName: evento, additionalContext: texto } });
@@ -116,6 +117,14 @@ export function userPromptSubmit(entrada) {
   return responder();
 }
 
+function avisoDeParecido(memoriaDir, entradas, gravadas, indiceDeAntes) {
+  const nova = indiceDeAntes && significadoLigado() ? gravadas.find(item => !item.erros.length && !indiceDeAntes.includes(tituloNoIndice(item))) : null;
+  if (!nova) return null;
+  const parecidos = parecidosCom(nova, entradas.filter(item => vigente(item, hoje())), lerVetores(memoriaDir), vetorDaFala(textoCurto(nova))).slice(0, MAXIMO_DE_PARECIDOS);
+  if (!parecidos.length) return null;
+  return `registro novo muito parecido com ${parecidos.map(({ outra }) => `${outra.id} ("${limpar(outra.geral ? outra.secao : outra.description).slice(0, 140)}")`).join(" e ")}. Se for o mesmo assunto, junte num só; se o antigo perdeu a vez, marque nele quem o substitui (superseded_by, ou "Substituída por:" na seção geral); se são coisas diferentes, siga`;
+}
+
 export function postToolUse(entrada) {
   const arquivo = entrada.tool_input?.file_path ?? entrada.tool_response?.filePath;
   if (!arquivo) return null;
@@ -135,16 +144,20 @@ export function postToolUse(entrada) {
     return avisoHandoff ? contexto("PostToolUse", `memory-saver: ${avisoHandoff}.`) : null;
   }
   if (!PASTAS.includes(relativo.split(path.sep)[0]) || !absoluto.endsWith(".md")) return null;
+  const indiceDeAntes = lerTexto(path.join(memoriaDir, NOME_INDICE));
   const { entradas } = atualizarIndice(memoriaDir);
   if (graphifyLigado(memoriaDir)) refazerMapaEmSegundoPlano(memoriaDir);
   indexarEmSegundoPlano(memoriaDir);
   if (!fs.existsSync(absoluto)) return null;
   const nome = paraBarra(path.relative(path.dirname(memoriaDir), absoluto));
   const avisos = [];
-  const invalida = entradas.find(item => item.caminho === paraBarra(relativo) && item.erros.length);
-  if (invalida) avisos.push(`frontmatter inválido em ${nome}: ${invalida.erros.join("; ")}`);
+  const gravadas = entradas.filter(item => normalizarCaminho(path.join(memoriaDir, item.caminho)) === normalizarCaminho(absoluto));
+  const invalida = gravadas.find(item => item.erros.length);
+  if (invalida) avisos.push(`${invalida.geral ? "seção inválida" : "frontmatter inválido"} em ${nome}: ${invalida.erros.join("; ")}`);
   const achados = detectarSensivel(fs.readFileSync(absoluto, "utf8"));
   if (achados.length) avisos.push(`possível dado sensível em ${nome}: ${achados.map(achado => `${achado.tipo} (linha ${achado.linha})`).join(", ")}. A memória não guarda dado sensível: remova ou troque por um marcador como <TOKEN> e registre só onde o dado fica`);
+  const parecido = avisoDeParecido(memoriaDir, entradas, gravadas, indiceDeAntes);
+  if (parecido) avisos.push(parecido);
   return avisos.length ? contexto("PostToolUse", `memory-saver: ${avisos.join(". ")}.`) : null;
 }
 

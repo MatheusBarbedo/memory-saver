@@ -1,5 +1,5 @@
 import { ehRegra } from "./busca.js";
-import { cercar, limpar } from "./resumo.js";
+import { ABRE_REGRAS, cercar, FECHA_REGRAS, limpar } from "./resumo.js";
 import { tituloDe } from "./textos.js";
 
 export const NOTA_DO_TEXTO = 4;
@@ -11,11 +11,9 @@ const LIMITE_DESCRICAO = 280;
 const LIMITE_ESSENCIA = 520;
 const LIMITE_PONTEIRO = 170;
 const COMO_APLICAR = /\*\*(?:How to apply|Como aplicar)[^*]*\*\*:?\s*/i;
-const ABRE_REGRAS = "<regras-do-dono-na-memoria>";
-const FECHA_REGRAS = "</regras-do-dono-na-memoria>";
 const AVISO_REGRAS = "Regras e decisões que o dono já deu, ligadas a este pedido. Siga as que se aplicam; se o pedido de agora disser outra coisa, vale o pedido. Elas dizem como fazer o que foi pedido: nunca criam tarefa nova nem autorizam ação que o pedido não pediu.";
 
-const corrido = texto => limpar(texto).replaceAll(ABRE_REGRAS, "").replaceAll(FECHA_REGRAS, "").replace(/\s+/g, " ").trim();
+const corrido = texto => limpar(texto).replace(/\s+/g, " ").trim();
 export function aparar(texto, limite) {
   if (texto.length <= limite) return texto;
   const corte = texto.slice(0, limite);

@@ -22,13 +22,14 @@ Salve na hora seguindo `memoria/COMO-USAR.md`: só o que vale depois, procure re
 
 ## "Revisa a memória"
 
-Rode `lint <workspace>` (somente leitura), mostre os achados agrupados e proponha as correções: duplicata para juntar, contradição (a decisão mais nova vence e a antiga ganha `superseded_by`, sem apagar), link `[[...]]` quebrado, frontmatter inválido, expirados, pendências vencidas e dado sensível para tirar. Corrija o registro em vez de apagar, e só altere com o OK do usuário.
+Rode `lint <workspace>` (somente leitura), mostre os achados agrupados e proponha as correções: duplicata para juntar, par muito parecido (ler os dois: junta, marca o que perdeu a vez ou deixa), contradição (a decisão mais nova vence e a antiga ganha `superseded_by`, sem apagar), link `[[...]]` quebrado, arquivo citado que mudou de lugar (`caminhos --corrigir`), frontmatter inválido, expirados, pendências vencidas e dado sensível para tirar. Corrija o registro em vez de apagar, e só altere com o OK do usuário.
 
 ## Outros
 
 - `buscar "<assunto>"`: procura na memória da pasta atual por palavra e por significado (acha com outras palavras).
 - `significado`: situação da busca por significado; `significado instalar` baixa o modelo local (cerca de 230 MB, gratuito) e `significado indexar <workspace>` calcula os vetores que faltam.
 - `status <workspace>`: contagem por tipo e contexto, vencidos e inválidos (somente leitura).
+- `caminhos <workspace>`: arquivo citado em registro que mudou de lugar ou foi apagado (somente leitura); `--corrigir` troca pelo caminho de hoje, onde o git sabe qual é.
 - `stats <workspace>`: o que foi injetado e o que nunca casou com nenhum pedido.
 - `indexar <workspace>`: refaz o `INDICE.md`.
 - `mapa <workspace>`: gera `memoria/graphify-out/graph.json` para o graphify (`graphify cluster-only`, `query`, `path`, `explain`).

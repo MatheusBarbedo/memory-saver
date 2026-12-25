@@ -35,6 +35,55 @@ test("falsos positivos do vetor não disparam", () => {
   for (const texto of vetores.falsos_positivos) assert.deepEqual(detectarSensivel(texto), [], texto);
 });
 
+// Montados aqui para nenhum arquivo do repositório ter um texto com cara de chave de verdade.
+const falso = tamanho => Array.from({ length: tamanho }, (_, i) => "aB3dE6gH9jK2mN5pQ8rS1tU4vW7xY0z"[(i * 7 + 3) % 31]).join("");
+const ESCAPADA = String.fromCharCode(92, 34);
+const COM_PREFIXO = { npm: ["npm_", 36], PyPI: ["pypi-AgE", 60], "GitLab deploy": ["gldt-", 20], "GitLab runner": ["glrt-", 20], "Hugging Face": ["hf_", 34], Bedrock: ["bedrock-api-key-", 80], "Gemini nova": ["AQ.Ab", 40], "Google acesso": ["ya29.", 60], "Google renovação": ["1//", 40] };
+const POR_NOME = {
+  "AWS secreta": valor => `{"SecretAccessKey": "${valor}"}`,
+  "AWS sessão": valor => `"SessionToken": "${valor}"`,
+  "Azure Service Bus": valor => `SharedAccessKeyName=Raiz;SharedAccessKey=${valor}`,
+  "Azure Storage": valor => `AccountName=x;AccountKey=${valor};EndpointSuffix=y`,
+  "renovação em camelCase": valor => `refreshToken: "${valor}"`,
+  "seta do Ruby e do PHP": valor => `"password" => "${valor}"`,
+  "JSON dentro de JSON": valor => `{${ESCAPADA}password${ESCAPADA}:${ESCAPADA}${valor}${ESCAPADA}}`,
+  "Rails e Phoenix": valor => `secret_key_base: ${valor}`,
+  "ambiente do Rails": valor => `SECRET_KEY_BASE=${valor}`,
+  "senha da chave": valor => `GPG_PASSPHRASE=${valor}`,
+  "autorização básica": valor => `Authorization: Basic ${valor}`,
+  "JSON em base64 sem ponto": valor => `eyJ${valor}${valor}`,
+};
+
+test("chaves de serviço com prefixo próprio são chave de API, que a trava do commit recusa", () => {
+  for (const [nome, [prefixo, tamanho]] of Object.entries(COM_PREFIXO)) {
+    const chave = `${prefixo}${falso(tamanho)}`;
+    assert.deepEqual(detectarSensivel(`usei ${chave} ontem`).map(achado => achado.tipo), ["chave de API"], nome);
+    assert.equal(redigir(`usei ${chave} ontem`), "usei [REDACTED:chave de API] ontem", nome);
+  }
+});
+
+test("segredo dito pelo nome do campo sai inteiro, em JSON, YAML, seta, ambiente e com espaço entre aspas", () => {
+  for (const [nome, montar] of Object.entries(POR_NOME)) {
+    const valor = falso(43);
+    assert.ok(detectarSensivel(montar(valor)).length > 0, nome);
+    assert.equal(redigir(montar(valor)).includes(valor.slice(-12)), false, nome);
+  }
+  assert.equal(redigir(`DB_PASSWORD='abre te sesamo 9'`), "DB_PASSWORD=[REDACTED:token]");
+});
+
+test("texto comprido e repetitivo não trava o verificador", () => {
+  for (const pedaco of ["a.", "access_", "A_", "senha: ", "<", 'KEY="', "secret", "eyJa"]) {
+    const texto = pedaco.repeat(Math.ceil(60000 / pedaco.length));
+    const inicio = performance.now();
+    redigir(texto);
+    assert.ok(performance.now() - inicio < 500, pedaco);
+  }
+});
+
+test("nome de segredo, marcador e prosa sobre chave não disparam", () => {
+  for (const texto of ["existingSecret: banco-de-producao", "secret:\n  secretName: certificado-tls", "SharedAccessKeyName=RootManageSharedAccessKey", "PartitionKey=usuarios", "Access-Control-Allow-Credentials: true", "npm_config_registry aponta para o espelho", "a ação pypi-publish-release roda no fim", "o jogo bodo-glimt-2026-final-resumo-completo", "clientSecret: ${CLIENT_SECRET}", 'API_TOKEN="<seu-token>"', "o accessToken expira em 1 hora", "max_output_tokens = 16000"]) assert.deepEqual(detectarSensivel(texto), [], texto);
+});
+
 test("redigir troca o segredo por marcador e preserva o resto", () => {
   const saida = redigir("antes sk-leak-0123456789abcdef0123 depois\n-----BEGIN PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\nfim");
   assert.match(saida, /antes \[REDACTED:chave de API\] depois/);

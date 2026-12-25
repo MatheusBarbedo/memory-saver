@@ -4,9 +4,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { criarAmbiente, escrever, registro, secaoGeral } from "./auxiliar.js";
-import { sessionStart, userPromptSubmit } from "../src/hooks.js";
+import { postToolUse, sessionStart, userPromptSubmit } from "../src/hooks.js";
 import { indexarVetores, lerVetores, semVetor } from "../src/significado.js";
 import { lerEntradas } from "../src/memoria.js";
+import { atualizarIndice } from "../src/indice.js";
+import { lint } from "../src/relatorios.js";
 import { lerPedido } from "../src/fala.js";
 import { lerConversa, projetosCitados } from "../src/conversa.js";
 
@@ -95,6 +97,27 @@ test("índice de vetores acompanha a memória: registro novo entra, vencido e su
   assert.doesNotMatch(texto, /a qualquer hora|na sexta/);
   fs.rmSync(path.join(memoria(), "decisoes", "loja", "novo.md"));
   assert.deepEqual(indexarVetores(memoria()), { novos: 0, total });
+});
+
+test("registro ou regra geral que nasce muito parecido com outro é avisado uma vez, na gravação; o lint lista os pares", () => {
+  indexarVetores(memoria());
+  atualizarIndice(memoria());
+  const gravou = (...partes) => postToolUse({ cwd: ambiente.workspace, tool_input: { file_path: path.join(memoria(), ...partes) } })?.hookSpecificOutput.additionalContext ?? "";
+  registro(ambiente.workspace, "decisoes", "fiscal", "imposto-do-frete", { description: "fiscal: o imposto do frete arredonda para cima", type: "decision" });
+  const aviso = gravou("decisoes", "fiscal", "imposto-do-frete.md");
+  assert.match(aviso, /registro novo muito parecido com aprendizados\/fiscal\/calculo-de-imposto\.md \("fiscal: o imposto arredonda para baixo"\)/);
+  assert.match(aviso, /superseded_by/);
+  assert.doesNotMatch(aviso, /imposto-do-frete\.md/);
+  registro(ambiente.workspace, "decisoes", "fiscal", "imposto-do-frete", { description: "fiscal: o imposto do frete arredonda para cima sempre", type: "decision" });
+  assert.equal(gravou("decisoes", "fiscal", "imposto-do-frete.md"), "", "editar um registro que já existia não avisa de novo");
+  secaoGeral(ambiente.workspace, "feedback", "Nada de inglês nos avisos", "2026-12-24", "Só português.");
+  assert.match(gravou("feedback", "README.md"), /feedback\/README\.md#responder-sempre-em-portugues \("Responder sempre em português"\)/);
+  escrever(path.join(memoria(), "decisoes", "README.md"), "# Decisões gerais\n\n## \n\nSem título.\n");
+  assert.match(gravou("decisoes", "README.md"), /seção inválida em memoria\/decisoes\/README\.md: cabeçalho de seção vazio/);
+  registro(ambiente.workspace, "decisoes", "loja", "assunto-novo", { description: "loja: publicar a arte do imposto antes de dormir", type: "decision" });
+  assert.equal(gravou("decisoes", "loja", "assunto-novo.md"), "");
+  indexarVetores(memoria());
+  assert.ok(lint(memoria()).parecidas.some(linha => /calculo-de-imposto\.md e decisoes\/fiscal\/imposto-do-frete\.md \(\d\.\d\d\)/.test(linha)));
 });
 
 test("o projeto da conversa pesa: registro de outro projeto desce, e a pasta da Conversa já diz qual é na primeira mensagem", () => {

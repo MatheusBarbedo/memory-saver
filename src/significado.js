@@ -4,7 +4,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { chaveDaMemoria, gravarTexto, hoje, pastaEstado } from "./estado.js";
 import { lerEntradas } from "./memoria.js";
-import { vigente } from "./busca.js";
+import { cosseno, vigente } from "./busca.js";
 import { chaveDoTexto, textoCurto, trechosDe } from "./textos.js";
 
 const RAIZ_FERRAMENTA = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -24,6 +24,7 @@ const PRAZO_DO_LOTE = 20 * 60 * 1000;
 const TRAVA_VELHA = 20 * 60 * 1000;
 const FIOS_DO_INDICE = 4;
 const SEM_JANELA = { windowsHide: true };
+const MUITO_PARECIDO = 0.7;
 
 export const pastaDoModelo = () => process.env.MEMORY_SAVER_MODELO || path.join(RAIZ_FERRAMENTA, "modelos", MODELO.nome);
 const vetorizador = () => process.env.MEMORY_SAVER_VETORIZADOR || VETORIZADOR;
@@ -72,6 +73,17 @@ export function lerVetores(memoriaDir) {
 
 export const textosDaMemoria = entradas => new Map(entradas.filter(entrada => vigente(entrada, hoje())).flatMap(entrada => [textoCurto(entrada), ...trechosDe(entrada)]).map(texto => [chaveDoTexto(texto), texto]));
 export const semVetor = (entradas, vetores) => [...textosDaMemoria(entradas)].filter(([chave]) => !vetores.tem(chave));
+
+const vetorCurto = (entrada, vetores) => vetores.pegar(chaveDoTexto(textoCurto(entrada)));
+
+export function parecidosCom(entrada, outras, vetores, vetor = vetorCurto(entrada, vetores)) {
+  if (!vetor) return [];
+  return outras.filter(outra => outra.id !== entrada.id).flatMap(outra => {
+    const vizinho = vetorCurto(outra, vetores);
+    const nota = vizinho ? cosseno(vetor, vizinho) : 0;
+    return nota >= MUITO_PARECIDO ? [{ outra, nota }] : [];
+  }).sort((a, b) => b.nota - a.nota);
+}
 
 function travar(memoriaDir) {
   const trava = arquivoTrava(memoriaDir);

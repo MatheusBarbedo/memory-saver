@@ -14,6 +14,7 @@ import { buscar } from "./src/busca.js";
 import { faltaParaOSignificado, indexarVetores, lerVetores, MODELO, pastaDoModelo, semVetor, vetorDaFala } from "./src/significado.js";
 import { instalarSignificado } from "./src/instala-significado.js";
 import { conferirCommit, ligarTrava } from "./src/conferir-commit.js";
+import { conferirCitados, corrigirCitados } from "./src/citados.js";
 
 const LIMITE_DA_BUSCA = 10;
 const AJUDA = `Uso: node memory.js <comando>
@@ -27,6 +28,8 @@ const AJUDA = `Uso: node memory.js <comando>
        --sim                      aplica sem perguntar
   status [workspace]              instalação, contagem por tipo e contexto, vencidos e inválidos (somente leitura)
   lint [workspace]                duplicata, contradição, link [[...]] quebrado, YAML inválido, segredos (somente leitura)
+  caminhos [workspace]            arquivo citado em registro que mudou de lugar ou foi apagado (somente leitura)
+       --corrigir                 troca pelo caminho de hoje, onde o git sabe qual é
   indexar [workspace]             refaz o INDICE.md
   mapa [workspace]                gera memoria/graphify-out/graph.json para o graphify
   migrar [workspace]              gera o plano para a estrutura tipo/contexto (não altera a memória)
@@ -41,13 +44,14 @@ const AJUDA = `Uso: node memory.js <comando>
   hook <evento>                   entrada dos hooks do Claude Code e do Codex`;
 
 function lerArgs(argv) {
-  const opcoes = { sim: false, importar: false, importarDe: [], aplicar: false, saida: null, graphify: false };
+  const opcoes = { sim: false, importar: false, importarDe: [], aplicar: false, corrigir: false, saida: null, graphify: false };
   const posicionais = [];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--sim") opcoes.sim = true;
     else if (argv[i] === "--importar") opcoes.importar = true;
     else if (argv[i] === "--importar-de") opcoes.importarDe.push(argv[++i]);
     else if (argv[i] === "--aplicar") opcoes.aplicar = true;
+    else if (argv[i] === "--corrigir") opcoes.corrigir = true;
     else if (argv[i] === "--graphify") opcoes.graphify = true;
     else if (argv[i] === "--saida") opcoes.saida = argv[++i];
     else posicionais.push(argv[i]);
@@ -141,14 +145,29 @@ async function main(argv) {
     imprimirLista("Frontmatter inválido", achados.invalidas);
     imprimirLista("Possíveis duplicatas", achados.duplicatas);
     imprimirLista("Nome repetido no mesmo tipo", achados.nomesRepetidos);
+    imprimirLista("Muito parecidos (mesmo assunto: junte; o antigo perdeu a vez: superseded_by nele)", achados.parecidas);
     imprimirLista("Possíveis contradições (a mais nova vence; a antiga ganha superseded_by)", achados.contradicoes);
     imprimirLista("Links [[...]] quebrados", achados.linksQuebrados);
+    imprimirLista("Arquivo citado que mudou de lugar (conserte com: node memory.js caminhos --corrigir)", achados.citadosQueMudaram);
     imprimirLista("superseded_by sem registro", achados.substituidaSemDestino);
     imprimirLista("Pendências vencidas", achados.vencidas);
     imprimirLista("Revisão marcada que já chegou (veja se ainda vale)", achados.aRevisar);
     imprimirLista("Expirados (candidatos a limpar)", achados.expiradas);
     imprimirLista("Possível dado sensível", achados.sensiveis);
     if (!Object.values(achados).some(lista => lista.length)) console.log("Nada a revisar.");
+    return;
+  }
+
+  if (comando === "caminhos") {
+    const memoriaDir = memoriaOuErro(alvo);
+    const achados = conferirCitados(memoriaDir, hoje());
+    imprimirLista("Mudaram de lugar", achados.filter(achado => achado.virou).map(({ id, era, virou }) => `${id}: ${era} -> ${virou}`));
+    imprimirLista("Apagados (confira se o registro ainda vale)", achados.filter(achado => !achado.virou).map(({ id, era }) => `${id}: ${era}`));
+    if (!achados.length) return console.log("Todo arquivo citado continua no lugar.");
+    if (!opcoes.corrigir) return;
+    const corrigidos = corrigirCitados(memoriaDir, achados);
+    atualizarIndice(memoriaDir);
+    imprimirLista("Registros corrigidos", corrigidos);
     return;
   }
 

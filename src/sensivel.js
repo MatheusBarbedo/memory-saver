@@ -27,26 +27,44 @@ function cnpjValido(texto) {
 const INVISIVEIS = /[\u00ad\u034f\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\u3164\ufe00-\ufe0f\ufeff\uffa0]|[\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]/gu;
 export const semInvisiveis = texto => String(texto).replace(INVISIVEIS, "");
 
-const ehMarcador = valor => /^(<[^>]*>|\$\{?[\w.]+\}?|\*+|x+|\.\.\.|seu[_-]?\w*|sua[_-]?\w*|your[_-]?\w*|changeme|example|exemplo|placeholder)$/i.test(valor);
+const ehMarcador = valor => /^["']?(<[^>]*>|\$\{?[\w.]+\}?|\*+|x+|\.\.\.|seu[_-]?\w*|sua[_-]?\w*|your[_-]?\w*|changeme|example|exemplo|placeholder)["']?$/i.test(valor);
 
 const valorComPinta = valor => /[\d@!#$%^&*+\/=]/.test(valor) || valor.length >= 12;
+const valorGerado = valor => /\d/.test(valor) && /[A-Za-z]/.test(valor);
 
 const QUEBRA =String.raw`(?:\r?\n|\\n)`;
 const CABECALHO_CHAVE_PRIVADA = String.raw`-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----`;
 const CORPO_CHAVE = String.raw`(?:[ \t]*(?:[A-Za-z][A-Za-z-]*: [^\n\\]*)?${QUEBRA})*[ \t]*[A-Za-z0-9+/=]{16,}`;
 
+const PREFIXOS_DE_CHAVE = [
+  "github_pat_[A-Za-z0-9_]{20,}", "gh[pousr]_[A-Za-z0-9]{20,}", "sk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}", "(?:sk|rk)_live_[A-Za-z0-9]{16,}",
+  "(?:AKIA|ASIA)[0-9A-Z]{16}", "AIza[0-9A-Za-z_-]{30,}", String.raw`AQ\.Ab[A-Za-z0-9_-]{30,}`, String.raw`ya29\.[A-Za-z0-9_-]{30,}`, "1//[A-Za-z0-9_-]{30,}",
+  "xox[abprs]-[A-Za-z0-9-]{10,}", "xapp-[A-Za-z0-9-]{10,}", "EAA[A-Za-z0-9]{20,}", "bedrock-api-key-[A-Za-z0-9+/]{32,}",
+  String.raw`gl(?:pat|dt|rtr?|cbt|ptt|ft|agent|wt|oas|soat|ffct)-[A-Za-z0-9_-]{20,}(?:\.[A-Za-z0-9_-]+)*`, "npm_[A-Za-z0-9]{36,}", "pypi-AgE[A-Za-z0-9_-]{50,}", "hf_[A-Za-z0-9]{30,}",
+];
+const NOME_DE_SEGREDO = "(?:api[_-]?key|apikey|access[_-]?token|auth[_-]?token|token|secret|client[_-]?secret|password|passwd|senha|chave)";
+const NOME_COMPOSTO = "[A-Za-z0-9]*(?:api|auth|access|secret|security|private|session|refresh|client|consumer|subscription|app|bearer|account)[_-]?(?:key|token|secret)";
+const NOME_DE_AMBIENTE = "[A-Z][A-Z0-9_]*_(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|PWD|CREDENTIALS?|PASSPHRASE|PEPPER|SALT)";
+const ASPA = String.raw`(?:\\*["'])?`;
+const RECEBE = String.raw`\b${ASPA}\s*(?:=>|[:=])\s*`;
+const atribuicao = (nome, valor, opcoes = "gi") => new RegExp(String.raw`\b${nome}${RECEBE}${valor}`, opcoes);
+
 const REGRAS = [
   { tipo: "chave privada", padrao: new RegExp(`${CABECALHO_CHAVE_PRIVADA}${QUEBRA}${CORPO_CHAVE}`, "g") },
   { tipo: "CPF", padrao: /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{11}\b/g, valido: cpfValido },
   { tipo: "CNPJ", padrao: /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b|\b\d{14}\b/g, valido: cnpjValido },
-  { tipo: "chave de API", padrao: /\b(?:github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|sk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}|(?:sk|rk)_live_[A-Za-z0-9]{16,}|(?:AKIA|ASIA)[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|xox[abprs]-[A-Za-z0-9-]{10,}|xapp-[A-Za-z0-9-]{10,}|EAA[A-Za-z0-9]{20,}|glpat-[A-Za-z0-9_-]{20,})\b/g },
+  { tipo: "chave de API", padrao: new RegExp(String.raw`\b(?:${PREFIXOS_DE_CHAVE.join("|")})\b`, "g") },
   { tipo: "token", padrao: /\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\b/g },
+  { tipo: "token", padrao: /\beyJ[A-Za-z0-9_+\/-]{60,}={0,2}(?![A-Za-z0-9_+\/.=-])/g },
   { tipo: "token", padrao: /\b\d{8,10}:[A-Za-z0-9_-]{35,}\b/g },
   { tipo: "token", padrao: /\bBearer\s+([A-Za-z0-9._~+\/-]{20,}=*)/g, grupo: 1 },
-  { tipo: "token", padrao: /\b(?:api[_-]?key|apikey|access[_-]?token|auth[_-]?token|token|secret|client[_-]?secret|password|passwd|senha|chave)\b["']?\s*[:=]\s*["']?([A-Za-z0-9_\-.\/+=@!#$%^&*]{6,})/gi, grupo: 1, valido: valorComPinta },
-  { tipo: "token", padrao: /\b[A-Z][A-Z0-9_]*_(?:KEY|TOKEN|SECRET|PASSWORD|PASS|PWD|CREDENTIALS?)\s*[=:]\s*(\S+)/g, grupo: 1 },
+  { tipo: "token", padrao: atribuicao("Authorization", String.raw`${ASPA}Basic\s+([A-Za-z0-9+/]{8,}={0,2})`), grupo: 1 },
+  { tipo: "token", padrao: atribuicao(NOME_DE_SEGREDO, String.raw`${ASPA}([A-Za-z0-9_\-./+=@!#$%^&*]{6,})`), grupo: 1, valido: valorComPinta },
+  { tipo: "token", padrao: atribuicao(NOME_COMPOSTO, String.raw`${ASPA}([A-Za-z0-9_\-./+=@!#$%^&*~]{8,})`), grupo: 1, valido: valorGerado },
+  { tipo: "token", padrao: atribuicao("secret_key_base", `${ASPA}([A-Za-z0-9_+/=-]{20,})`), grupo: 1 },
+  { tipo: "token", padrao: atribuicao(NOME_DE_AMBIENTE, String.raw`("[^"\r\n]+"|'[^'\r\n]+'|\S+)`, "g"), grupo: 1 },
   { tipo: "senha em string de conexão", padrao: /\b(?:password|pwd|senha)\s*=\s*([^;'"\s]+)/gi, grupo: 1 },
-  { tipo: "senha em URL", padrao: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:\/@]+:([^\s@\/]+)@/gi, grupo: 1 },
+  { tipo: "senha em URL", padrao: /\b[a-z][a-z0-9+.-]{0,30}:\/\/[^\s:\/@]+:([^\s@\/]+)@/gi, grupo: 1 },
 ];
 
 function acharTrechos(textoLimpo) {

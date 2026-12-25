@@ -11,7 +11,8 @@ const notas = entrada => [
   entrada.expires && `expira ${entrada.expires}`,
 ].filter(Boolean).join(", ");
 
-const linhaEntrada = entrada => `- [${entrada.secao ?? entrada.name}](${encodeURI(entrada.caminho)}) - ${entrada.description} (${notas(entrada)})`;
+export const tituloNoIndice = entrada => `- [${entrada.secao ?? entrada.name}](${encodeURI(entrada.caminho)}) - `;
+const linhaEntrada = entrada => `${tituloNoIndice(entrada)}${entrada.description} (${notas(entrada)})`;
 
 export function gerarIndice(entradas, dataHoje = hoje()) {
   const validas = entradas.filter(entrada => entrada.erros.length === 0);

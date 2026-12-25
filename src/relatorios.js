@@ -6,6 +6,8 @@ import { detectarSensivel } from "./sensivel.js";
 import { normalizar, termos } from "./casamento.js";
 import { temHooks, temHooksCodex } from "./instalador.js";
 import { graphifyLigado } from "./mapa.js";
+import { lerVetores, parecidosCom } from "./significado.js";
+import { conferirCitados } from "./citados.js";
 
 const LIMIAR_DUPLICATA = 0.5;
 const LIMIAR_MESMO_ASSUNTO = 0.4;
@@ -76,13 +78,16 @@ export function lint(memoriaDir) {
   const vigentes = validas.filter(item => ativa(item, dataHoje));
   const comTermos = vigentes.map(item => ({ item, conteudo: new Set(termos(`${item.description} ${item.corpo}`)), assunto: comMarcadores(item.description) }));
   const existentes = new Set(validas.flatMap(item => [item.name, path.posix.basename(item.caminho, ".md")]));
+  const vetores = lerVetores(memoriaDir);
   const nomesRepetidos = [...Map.groupBy(validas.filter(item => !item.geral), item => `${item.pasta}:${item.name}`).values()].filter(grupo => grupo.length > 1).map(grupo => grupo.map(item => item.id).join(" e "));
   return {
     invalidas: entradas.filter(item => item.erros.length).map(item => `${item.id}: ${item.erros.join("; ")}`),
     duplicatas: pares(comTermos).filter(([a, b]) => jaccard(a.conteudo, b.conteudo) >= LIMIAR_DUPLICATA).map(([a, b]) => `${a.item.id} e ${b.item.id} (Jaccard ${jaccard(a.conteudo, b.conteudo).toFixed(2)})`),
     nomesRepetidos,
+    parecidas: vigentes.flatMap((item, i) => parecidosCom(item, vigentes.slice(i + 1), vetores).map(({ outra, nota }) => ({ item, outra, nota }))).sort((a, b) => b.nota - a.nota).map(({ item, outra, nota }) => `${item.id} e ${outra.id} (${nota.toFixed(2)})`),
     contradicoes: pares(comTermos).filter(([a, b]) => polaridade(a.item.description) * polaridade(b.item.description) === -1 && jaccard(a.assunto, b.assunto) >= LIMIAR_MESMO_ASSUNTO).map(([a, b]) => `${a.item.id} x ${b.item.id}: "${a.item.description}" / "${b.item.description}"`),
     linksQuebrados: linksQuebrados(validas),
+    citadosQueMudaram: conferirCitados(memoriaDir, dataHoje).map(({ id, era, virou }) => `${id}: ${era} ${virou ? `agora é ${virou}` : "foi apagado"}`),
     substituidaSemDestino: validas.filter(item => item.superseded_by && !existentes.has(item.superseded_by)).map(item => `${item.id}: superseded_by ${item.superseded_by}`),
     vencidas: validas.filter(item => pendenciaVencida(item, dataHoje)).map(item => `${item.id}: ${item.description} (revisar em ${item.review})`),
     aRevisar: validas.filter(item => revisaoVencida(item, dataHoje)).map(item => `${item.id}: ${item.description.slice(0, 140)}`),
